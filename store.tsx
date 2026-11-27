@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { errMsg, supabase } from './supabase';
-import { allGroups, groupOf, inGroup, isPlayable, ordinal } from './categories';
+import { allGroups, groupOf, inGroup, inTournament, isPlayable, ordinal, participantsLabel } from './categories';
 import { computeRanking, weekAgo, type RankRow } from './rankingCalc';
 import { winnerOf } from './rules';
 import type { AppState, HandicapPick, RankSnapshotRow, Match, MatchFormat, Notif, NotifType, Player, Score, Settings, Tab } from './types';
@@ -249,6 +249,7 @@ function reducer(s: AppState, a: Action): AppState {
         archives: [
           {
             id: uid('s'), name: s.settings.seasonName, start: s.settings.tournamentStart, end: s.settings.tournamentEnd, endedAt: now(),
+            participants: participantsLabel(s.settings, s.categories),
             podium, matchCount: s.matches.filter((m) => m.status === 'validated').length, rankings,
           },
           ...s.archives,
@@ -292,34 +293,39 @@ const EMPTY: AppState = {
 };
 
 type Row = { id: string; data: Record<string, unknown> };
-type PlayerRow = Row & { auth_user_id: string | null; is_admin: boolean };
+type PlayerRow = Row & { auth_user_id: string | null; is_admin: boolean; approved: boolean };
 
 const readPush = () => {
   try { return localStorage.getItem(PUSH_KEY) === '1'; } catch { return false; }
 };
 const playerData = (p: Player) => {
-  const { id: _id, isAdmin: _a, code: _c, ...rest } = p;
+  const { id: _id, isAdmin: _a, code: _c, pending: _p, ...rest } = p;
   return rest;
 };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Charge toutes les données visibles par le joueur connecté. null = aucun joueur relié à ce compte. */
-async function fetchAll(authId: string): Promise<AppState | null> {
+/**
+ * Charge toutes les données visibles par le joueur connecté.
+ * null = aucun joueur relié à ce compte ; 'pending' = inscription pas encore validée par l'admin.
+ */
+async function fetchAll(authId: string): Promise<AppState | null | 'pending'> {
   const q = (t: string) => supabase.from(t).select('*').order('created_at', { ascending: true });
-  const [pl, cf, ...rest] = await Promise.all([
-    q('players'),
-    supabase.from('config').select('*').eq('id', 1).single(),
-    ...COLLECTIONS.map(([, t]) => q(t)),
-  ]);
-  for (const r of [pl, cf, ...rest]) if (r.error) throw r.error;
+  const pl = await q('players');
+  if (pl.error) throw pl.error;
   const rows = pl.data as PlayerRow[];
   const mine = rows.find((r) => r.auth_user_id === authId);
   if (!mine) return null;
+  if (!mine.approved) return 'pending';
+  const [cf, ...rest] = await Promise.all([
+    supabase.from('config').select('*').eq('id', 1).single(),
+    ...COLLECTIONS.map(([, t]) => q(t)),
+  ]);
+  for (const r of [cf, ...rest]) if (r.error) throw r.error;
   const st: AppState = {
     ...EMPTY,
     loggedIn: true,
     currentUserId: mine.id,
-    players: rows.map((r) => ({ ...(r.data as unknown as Player), id: r.id, isAdmin: r.is_admin })),
+    players: rows.map((r) => ({ ...(r.data as unknown as Player), id: r.id, isAdmin: r.is_admin, pending: !r.approved })),
     settings: cf.data!.settings as Settings,
     categories: cf.data!.categories as string[],
     pushEnabled: readPush(),
@@ -365,7 +371,7 @@ async function push(prev: AppState, next: AppState) {
   if (bad) throw bad.error;
 }
 
-export type Status = 'loading' | 'signedOut' | 'ready';
+export type Status = 'loading' | 'signedOut' | 'pending' | 'ready';
 
 interface Ctx {
   state: AppState;
@@ -431,6 +437,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
         return;
       }
+      if (s === 'pending') {
+        setStatus('pending');
+        return;
+      }
       // Une modification a été faite pendant le chargement : on recharge un peu plus tard.
       if (editsRef.current !== edits || pendingRef.current > 0) {
         dirtyRef.current = true;
@@ -471,7 +481,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // Temps réel : dès qu'un autre téléphone modifie quelque chose, on recharge.
   useEffect(() => {
-    if (status !== 'ready') return;
+    if (status !== 'ready' && status !== 'pending') return;
     const channel = supabase
       .channel('tcm-live')
       .on('postgres_changes', { event: '*', schema: 'public' }, () => scheduleRefetch())
@@ -520,7 +530,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { players, matches, settings, categories } = state;
     const ready = status === 'ready';
     const past = weekAgo();
-    const groups = ready ? allGroups(categories).filter((g) => players.some((p) => isPlayable(p) && inGroup(p, g))) : [];
+    const groups = ready ? allGroups(categories).filter((g) => players.some((p) => isPlayable(p) && inTournament(p, settings) && inGroup(p, g))) : [];
     const cur = new Map<string, RankRow[]>([['', ready ? computeRanking(players, matches, settings, categories) : []]]);
     const prev = new Map<string, RankRow[]>([['', ready ? computeRanking(players, matches, settings, categories, past) : []]]);
     for (const g of groups) {

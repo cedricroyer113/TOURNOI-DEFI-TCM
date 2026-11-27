@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from './store';
 import { useUi } from './uiStore';
-import { CODE_LENGTH } from './code';
+import { CODE_LENGTH, codeError } from './code';
 import { emailOf, errMsg, supabase } from './supabase';
 import { GOOGLE_ENABLED } from './config';
 import { Ball, GoogleG, IconSearch } from './Icons';
-import { Avatar, Button, Field, cx, inputCls } from './ui';
+import { Avatar, Button, Field, FieldGroup, cx, inputCls } from './ui';
 import type { Player } from './types';
 
 interface Found { id: string; first_name: string; last_initial: string; category: string }
@@ -32,6 +32,7 @@ function Header() {
 export function Login() {
   const { authMessage, setAuthMessage } = useStore();
   const [setup, setSetup] = useState<boolean | null>(null);
+  const [registering, setRegistering] = useState(false);
   const [q, setQ] = useState('');
   const [found, setFound] = useState<Found[]>([]);
   const [searching, setSearching] = useState(false);
@@ -97,7 +98,8 @@ export function Login() {
       <div className="min-h-screen bg-mist"><Header /><p className="mt-10 text-center text-ink-mute">{error ?? 'Chargement…'}</p></div>
     );
   }
-  if (setup) return <FirstAdmin onDone={() => setSetup(false)} />;
+  if (setup) return <FirstAdmin />;
+  if (registering) return <Register onBack={() => setRegistering(false)} />;
 
   return (
     <div className="min-h-screen bg-mist">
@@ -189,39 +191,136 @@ export function Login() {
             {error && <p className="mt-3 text-sm font-semibold text-red-600">{error}</p>}
           </form>
         </div>
-        <p className="mt-4 px-2 text-center text-xs text-ink-mute">Tu n’as pas de code ? Demande-le à l’administrateur du tournoi.</p>
+        <div className="mt-4 rounded-3xl bg-white p-5 text-center shadow-card">
+          <p className="font-semibold text-court-900">Pas encore inscrit ?</p>
+          <p className="mt-1 text-sm text-ink-mute">Inscris-toi et choisis ton code. L’administrateur validera ton inscription.</p>
+          <Button full variant="secondary" className="mt-3" onClick={() => setRegistering(true)}>Je m’inscris</Button>
+        </div>
       </div>
     </div>
   );
 }
 
-/** Toute première ouverture de l'appli : création du compte de l'administrateur. */
-function FirstAdmin({ onDone }: { onDone: () => void }) {
+/** Deux champs pour choisir son code de 6 chiffres (avec confirmation). */
+function CodeChoice({ code, setCode, confirm, setConfirm }: { code: string; setCode: (v: string) => void; confirm: string; setConfirm: (v: string) => void }) {
+  const digits = (v: string) => v.replace(/\D/g, '').slice(0, CODE_LENGTH);
+  const cls = 'h-14 w-full rounded-xl border border-court-200 bg-white text-center font-display text-3xl font-bold tracking-[0.4em] outline-none focus:border-court-500';
+  return (
+    <>
+      <Field label={`Choisis ton code (${CODE_LENGTH} chiffres)`}>
+        <input id="reg-code" type="password" inputMode="numeric" pattern="[0-9]*" autoComplete="new-password" className={cls} value={code} onChange={(e) => setCode(digits(e.target.value))} />
+      </Field>
+      <Field label="Retape ton code">
+        <input id="reg-code2" type="password" inputMode="numeric" pattern="[0-9]*" autoComplete="new-password" className={cls} value={confirm} onChange={(e) => setConfirm(digits(e.target.value))} />
+      </Field>
+      <p className="-mt-1 mb-4 text-xs text-ink-mute">Un code facile à retenir pour toi, mais pas 111111 ni 123456. Ne le donne à personne.</p>
+    </>
+  );
+}
+
+const codeProblem = (code: string, confirm: string) => codeError(code) ?? (code !== confirm ? 'Les deux codes ne sont pas identiques' : null);
+
+/** Inscription d'un joueur : il choisit son code ; l'admin valide ensuite. */
+function Register({ onBack }: { onBack: () => void }) {
+  const [cats, setCats] = useState<string[]>([]);
+  const [first, setFirst] = useState('');
+  const [last, setLast] = useState('');
+  const [sex, setSex] = useState<'M' | 'F' | ''>('');
+  const [category, setCategory] = useState('');
+  const [code, setCode] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase.rpc('public_categories').then(({ data }) => setCats((data as string[] | null) ?? []));
+  }, []);
+
+  const submit = async () => {
+    const problem = !first.trim() || !last.trim() ? 'Prénom et nom obligatoires' : !sex ? 'Choisis ton genre' : !category ? 'Choisis ta catégorie' : codeProblem(code, confirm);
+    if (problem) return setError(problem);
+    setBusy(true);
+    setError(null);
+    const { data, error: e } = await supabase.rpc('register_player', { first_name: first.trim(), last_name: last.trim(), sex, category, code });
+    if (e) { setBusy(false); return setError(errMsg(e)); }
+    const { error: e2 } = await supabase.auth.signInWithPassword({ email: emailOf(data as string), password: code });
+    setBusy(false);
+    if (e2) setError(errMsg(e2));
+  };
+
+  return (
+    <div className="min-h-screen bg-mist">
+      <Header />
+      <div className="mx-auto -mt-7 max-w-md px-4 pb-10">
+        <div className="rounded-3xl bg-white p-5 shadow-card">
+          <h1 className="font-display text-2xl font-bold text-court-900">Inscription</h1>
+          <p className="mb-4 mt-1 text-sm text-ink-soft">Tu pourras jouer dès que l’administrateur aura validé ton inscription.</p>
+          <Field label="Prénom"><input id="reg-first" className={inputCls} autoComplete="given-name" value={first} onChange={(e) => setFirst(e.target.value)} /></Field>
+          <Field label="Nom"><input id="reg-last" className={inputCls} autoComplete="family-name" value={last} onChange={(e) => setLast(e.target.value)} /></Field>
+          <FieldGroup label="Genre">
+            <div className="grid grid-cols-2 gap-2">
+              {([['M', 'Garçon / homme'], ['F', 'Fille / femme']] as const).map(([v, l]) => (
+                <button key={v} type="button" onClick={() => setSex(v)} className={cx('min-h-[44px] rounded-xl text-sm font-semibold ring-1', sex === v ? 'bg-court-700 text-white ring-court-700' : 'bg-white text-ink-soft ring-court-200')}>{l}</button>
+              ))}
+            </div>
+          </FieldGroup>
+          <Field label="Catégorie d’âge">
+            <select id="reg-cat" className={inputCls} value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">Choisis…</option>
+              {cats.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </Field>
+          <CodeChoice code={code} setCode={setCode} confirm={confirm} setConfirm={setConfirm} />
+          {error && <p className="mb-3 text-sm font-semibold text-red-600">{error}</p>}
+          <Button full variant="ball" disabled={busy} onClick={() => void submit()}>{busy ? 'Envoi…' : 'Envoyer mon inscription'}</Button>
+          <Button full variant="ghost" className="mt-2" onClick={onBack}>J’ai déjà un code : me connecter</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Inscription envoyée, en attente de l'admin. */
+export function Pending() {
+  const { refresh } = useStore();
+  return (
+    <div className="min-h-screen bg-mist">
+      <Header />
+      <div className="mx-auto -mt-7 max-w-md px-4 pb-10">
+        <div className="rounded-3xl bg-white p-6 text-center shadow-card">
+          <p className="text-5xl">⏳</p>
+          <h1 className="mt-2 font-display text-2xl font-bold text-court-900">Inscription envoyée</h1>
+          <p className="mt-2 text-sm text-ink-soft">L’administrateur du tournoi doit valider ton inscription. Dès que c’est fait, l’appli s’ouvre toute seule.</p>
+          <p className="mt-2 text-sm text-ink-soft">Garde bien ton code : c’est lui qui te permettra de te connecter.</p>
+          <Button full className="mt-5" onClick={refresh}>Vérifier maintenant</Button>
+          <Button full variant="ghost" className="mt-2" onClick={() => void supabase.auth.signOut()}>Se déconnecter</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Toute première ouverture de l'appli : création du compte de l'administrateur (qui ne joue pas). */
+function FirstAdmin() {
   const { toast } = useUi();
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
-  const [sex, setSex] = useState<'M' | 'F'>('M');
+  const [code, setCode] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ id: string; code: string } | null>(null);
 
   const create = async () => {
+    const problem = !first.trim() || !last.trim() ? 'Prénom et nom obligatoires' : codeProblem(code, confirm);
+    if (problem) return setError(problem);
     setBusy(true);
     setError(null);
-    const { data, error: e } = await supabase.rpc('setup_admin', { first_name: first.trim(), last_name: last.trim(), sex, category: 'Adultes' });
+    const { data, error: e } = await supabase.rpc('setup_admin', { first_name: first.trim(), last_name: last.trim(), sex: 'M', category: 'Adultes', code });
+    if (e) { setBusy(false); return setError(errMsg(e)); }
+    const { error: e2 } = await supabase.auth.signInWithPassword({ email: emailOf(data as string), password: code });
     setBusy(false);
-    if (e) return setError(errMsg(e));
-    const row = (data as { player_id: string; code: string }[])[0];
-    setResult({ id: row.player_id, code: row.code });
-  };
-
-  const login = async () => {
-    if (!result) return;
-    setBusy(true);
-    const { error: e } = await supabase.auth.signInWithPassword({ email: emailOf(result.id), password: result.code });
-    setBusy(false);
-    if (e) setError(errMsg(e));
-    else { toast(`Bienvenue ${first.trim()} !`); onDone(); }
+    if (e2) setError(errMsg(e2));
+    else toast(`Bienvenue ${first.trim()} !`);
   };
 
   return (
@@ -230,31 +329,12 @@ function FirstAdmin({ onDone }: { onDone: () => void }) {
       <div className="mx-auto -mt-7 max-w-md px-4 pb-10">
         <div className="rounded-3xl bg-white p-5 shadow-card">
           <h1 className="font-display text-2xl font-bold text-court-900">Première installation</h1>
-          {!result ? (
-            <>
-              <p className="mb-4 mt-1 text-sm text-ink-soft">Le tournoi n’a encore aucun joueur. Crée ton compte d’<b>administrateur</b> : tu pourras ensuite ajouter les joueurs.</p>
-              <Field label="Prénom"><input id="setup-first" className={inputCls} value={first} onChange={(e) => setFirst(e.target.value)} /></Field>
-              <Field label="Nom"><input id="setup-last" className={inputCls} value={last} onChange={(e) => setLast(e.target.value)} /></Field>
-              <Field label="Genre">
-                <div className="grid grid-cols-2 gap-2">
-                  {([['M', 'Homme'], ['F', 'Femme']] as const).map(([v, l]) => (
-                    <button key={v} type="button" onClick={() => setSex(v)} className={cx('min-h-[44px] rounded-xl text-sm font-semibold ring-1', sex === v ? 'bg-court-700 text-white ring-court-700' : 'bg-white text-ink-soft ring-court-200')}>{l}</button>
-                  ))}
-                </div>
-              </Field>
-              <Button full variant="ball" disabled={!first.trim() || !last.trim() || busy} onClick={create}>{busy ? 'Création…' : 'Créer mon compte administrateur'}</Button>
-            </>
-          ) : (
-            <>
-              <p className="mt-1 text-sm text-ink-soft">Voici ton code de connexion. <b>Note-le maintenant</b> : il ne sera plus affiché (tu pourras le changer dans ton profil).</p>
-              <div className="mt-4 rounded-2xl bg-court-800 p-5 text-center text-white">
-                <p className="text-xs font-semibold uppercase tracking-wider text-court-200">Ton code</p>
-                <p className="code-digits mt-1 select-all font-display text-5xl font-extrabold tracking-[0.25em] text-ball">{result.code}</p>
-              </div>
-              <Button full variant="ball" className="mt-4" disabled={busy} onClick={login}>Je l’ai noté, me connecter</Button>
-            </>
-          )}
-          {error && <p className="mt-3 text-sm font-semibold text-red-600">{error}</p>}
+          <p className="mb-4 mt-1 text-sm text-ink-soft">Crée le compte de l’<b>administrateur</b> du tournoi. L’administrateur gère le tournoi mais ne joue pas : il n’apparaît ni dans les matchs ni dans les classements.</p>
+          <Field label="Prénom"><input id="setup-first" className={inputCls} value={first} onChange={(e) => setFirst(e.target.value)} /></Field>
+          <Field label="Nom"><input id="setup-last" className={inputCls} value={last} onChange={(e) => setLast(e.target.value)} /></Field>
+          <CodeChoice code={code} setCode={setCode} confirm={confirm} setConfirm={setConfirm} />
+          {error && <p className="mb-3 text-sm font-semibold text-red-600">{error}</p>}
+          <Button full variant="ball" disabled={busy} onClick={() => void create()}>{busy ? 'Création…' : 'Créer le compte administrateur'}</Button>
         </div>
       </div>
     </div>

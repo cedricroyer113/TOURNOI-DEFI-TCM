@@ -1,4 +1,4 @@
-# Tournoi Défi TCM · v1.0.1
+# Tournoi Défi TCM · v1.1.0
 
 PWA du tournoi défi du Tennis Club de Montigny-lès-Cormeilles. Les données sont **partagées en temps réel** entre tous les téléphones grâce à Supabase. **Mise en service : voir `REPRISE.md`.**
 
@@ -21,7 +21,10 @@ npm run preview    # sert dist/ sur http://localhost:4173
 ```
 
 ## Connexion
-- Code à 6 chiffres : l'admin crée le joueur, et le code s'affiche une seule fois. Le joueur tape son prénom, se choisit dans la liste, puis tape son code. Il peut changer son code dans Profil.
+- **Inscription :** sur l'écran de connexion, le joueur touche « Je m'inscris » et **choisit son code** à 6 chiffres. L'admin valide l'inscription dans Admin → Joueurs.
+- **Connexion :** le joueur tape son prénom, se choisit dans la liste, puis tape son code. Il peut changer son code dans Profil.
+- **Administrateur :** il gère le tournoi mais ne joue pas. Il n'apparaît ni dans les matchs ni dans les classements.
+- **Participants :** pour chaque tournoi, l'admin peut le réserver à certaines catégories (ex. jeunes) et/ou à un genre (ex. filles), dans Admin → Tournoi.
 - Google (facultatif) : il faut d'abord l'activer (voir `REPRISE.md`).
 
 ## Règles du tournoi (résumé)

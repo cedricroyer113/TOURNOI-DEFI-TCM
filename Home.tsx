@@ -1,7 +1,7 @@
 import { useStore } from './store';
 import { useUi } from './uiStore';
 import { fmtAgo, fmtScore, fullName } from './format';
-import { favsOf, generalsOf, groupOf, ordinal } from './categories';
+import { favsOf, generalsOf, groupOf, inTournament, ordinal, participantsLabel } from './categories';
 import { IconAlert, IconCalendar, IconChevron, IconMegaphone, IconRackets, IconTrophy } from './Icons';
 import { MatchCard } from './MatchCard';
 import { fmtRange, tournamentStatus } from './tournament';
@@ -9,8 +9,46 @@ import { Avatar, Card, Empty, Evolution, SectionTitle, cx } from './ui';
 
 export const MEDALS = ['🥇', '🥈', '🥉'];
 
+/** Carte d'accueil de l'administrateur (il ne joue pas). */
+function AdminHero() {
+  const { me, state } = useStore();
+  const { go } = useUi();
+  const pending = state.players.filter((p) => p.pending).length;
+  const disputes = state.matches.filter((m) => m.status === 'disputed').length;
+  const toValidate = state.matches.filter((m) => m.status === 'result_pending').length;
+  const stats: [string, number][] = [
+    ['Joueurs', state.players.filter((p) => p.active && !p.isAdmin && !p.pending).length],
+    ['Matchs joués', state.matches.filter((m) => m.status === 'validated').length],
+    ['Scores en attente', toValidate],
+    ['Litiges', disputes],
+  ];
+  return (
+    <div className="court-pattern relative overflow-hidden rounded-3xl bg-gradient-to-br from-court-700 to-court-900 p-5 text-white shadow-lift">
+      <p className="text-sm font-medium text-court-100">{state.settings.seasonName} · {tournamentStatus(state.settings).label}</p>
+      <p className="font-display text-2xl font-bold">Salut {me.firstName} 👋</p>
+      <p className="text-sm text-court-100">Administrateur du tournoi</p>
+      <div className="mt-4 grid grid-cols-4 gap-2 border-t border-white/15 pt-3 text-center">
+        {stats.map(([k, v]) => (
+          <div key={k}>
+            <p className="font-display text-2xl font-bold">{v}</p>
+            <p className="text-[11px] uppercase leading-tight text-court-200">{k}</p>
+          </div>
+        ))}
+      </div>
+      {(pending > 0 || disputes > 0) && (
+        <button onClick={() => go('admin')} className="mt-4 w-full rounded-xl bg-ball px-3 py-2.5 text-left text-sm font-bold text-court-950">
+          {pending > 0 && <span className="block">👋 {pending} inscription{pending > 1 ? 's' : ''} à valider</span>}
+          {disputes > 0 && <span className="block">⚠️ {disputes} litige{disputes > 1 ? 's' : ''} à trancher</span>}
+        </button>
+      )}
+      <button onClick={() => go('admin')} className="mt-2 w-full rounded-xl bg-white/15 px-3 py-2.5 text-sm font-semibold">Espace administrateur</button>
+    </div>
+  );
+}
+
 export function HeroCard() {
   const { me, rankOf, prevOf, state } = useStore();
+  if (me.isAdmin) return <AdminHero />;
   const group = groupOf(me);
   const row = rankOf(group).find((r) => r.playerId === me.id);
   const prev = prevOf(group).find((r) => r.playerId === me.id);
@@ -63,7 +101,8 @@ export function Home() {
   const { go, openPlayer } = useUi();
   const id = me.id;
   const { groups } = useStore();
-  const group = favsOf(me, groups)[0];
+  // L'admin ne joue pas : on lui montre le podium général des jeunes.
+  const group = me.isAdmin ? (groups.includes('Général jeunes') ? 'Général jeunes' : groups[0] ?? '') : favsOf(me, groups)[0];
 
   const todo = [
     ...state.challenges
@@ -100,6 +139,11 @@ export function Home() {
         </button>
       )}
       <HeroCard />
+      {!me.isAdmin && !inTournament(me, state.settings) && (
+        <p className="mt-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
+          <b>Ce tournoi est réservé : {participantsLabel(state.settings, state.categories)}.</b> Tu ne joues pas celui-ci, mais tu peux suivre les classements. Rendez-vous au prochain tournoi !
+        </p>
+      )}
       {tournamentStatus(state.settings).state !== 'live' && (
         <div className="mt-3 rounded-2xl bg-court-900 p-4 text-white">
           <p className="font-semibold">
@@ -134,11 +178,15 @@ export function Home() {
         </div>
       ))}
 
-      <SectionTitle action={<button onClick={() => go('matches')} className="text-sm font-semibold text-court-700">Tous mes matchs</button>}>Prochain match</SectionTitle>
-      {next ? <MatchCard match={next} compact /> : <Empty>Aucun match programmé. Lance un défi !</Empty>}
+      {!me.isAdmin && (
+        <>
+          <SectionTitle action={<button onClick={() => go('matches')} className="text-sm font-semibold text-court-700">Tous mes matchs</button>}>Prochain match</SectionTitle>
+          {next ? <MatchCard match={next} compact /> : <Empty>Aucun match programmé. Lance un défi !</Empty>}
+        </>
+      )}
 
       <SectionTitle action={<button onClick={() => go('ranking')} className="text-sm font-semibold text-court-700">Classements</button>}>Podium {group}</SectionTitle>
-      <Card className="!p-2">
+      {rankOf(group).length === 0 ? <Empty>Pas encore de joueurs dans ce classement.</Empty> : <Card className="!p-2">
         {rankOf(group).slice(0, 3).map((r, i) => {
           const p = player(r.playerId);
           return (
@@ -150,10 +198,10 @@ export function Home() {
             </button>
           );
         })}
-      </Card>
+      </Card>}
 
       <SectionTitle>Derniers résultats</SectionTitle>
-      <Card className="!p-0">
+      {latest.length === 0 ? <Empty>Pas encore de match terminé.</Empty> : <Card className="!p-0">
         <ul className="divide-y divide-court-50">
           {latest.map((m) => {
             const w = player(m.winnerId!);
@@ -169,7 +217,7 @@ export function Home() {
             );
           })}
         </ul>
-      </Card>
+      </Card>}
 
       {state.announcements.filter((a) => !a.important).length > 0 && (
         <>

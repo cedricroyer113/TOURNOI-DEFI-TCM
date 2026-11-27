@@ -1,12 +1,12 @@
 # Fichier de reprise — Tournoi Défi TCM
 
-**État au 27/11/2026 : v1.0.1, vraie application branchée sur Supabase** (projet `tywkhnlltdbhwtqokuzg`). Version « sans dossiers » : tous les fichiers sont à la racine.
+**État au 27/11/2026 : v1.1.0, vraie application branchée sur Supabase** (projet `tywkhnlltdbhwtqokuzg`). Version « sans dossiers » : tous les fichiers sont à la racine.
 
 ## Mise en service
 1. Dans Supabase, ouvre **SQL Editor → New query**, colle tout `schema.sql`, puis clique sur **Run**. Le message « Base Tournoi Défi TCM prête ✅ » doit s'afficher.
 2. Dans Supabase, va dans **Authentication → Sign In / Providers**. Désactive **« Allow new users to sign up »** : seuls les comptes créés par l'admin pourront entrer.
 3. Mets le code sur GitHub (dépôt vide → **Add file → Upload files** → sélectionne **tous les fichiers** avec Ctrl+A → glisse-les → **Commit changes**), puis sur Vercel : **Add New → Project**, choisis le dépôt, puis **Deploy**. Vite est détecté tout seul, et aucune variable n'est nécessaire.
-4. Ouvre l'adresse Vercel. À la première ouverture, crée le compte administrateur : **note bien le code affiché**. Ajoute ensuite les joueurs dans Profil → Espace administrateur → Joueurs.
+4. Ouvre l'adresse Vercel. À la première ouverture, crée le compte administrateur en choisissant ton code. Les joueurs s'inscrivent ensuite avec « Je m'inscris », et tu valides leur inscription dans Profil → Espace administrateur → Joueurs.
 5. Dans Supabase, va dans **Authentication → URL Configuration** et mets l'adresse Vercel dans **Site URL**.
 
 ## Activer Google (plus tard, facultatif)
@@ -21,9 +21,13 @@
 - Le temps réel fonctionne ainsi : dès qu'une table change, chaque téléphone recharge les données. Le rechargement se fait aussi quand on revient dans l'appli.
 - Fonctions SQL :
   - `login_search` ;
-  - `setup_needed` / `setup_admin` ;
-  - `admin_create_player` ;
-  - `admin_new_code`.
+  - `setup_needed` / `setup_admin` (code choisi) ;
+  - `public_categories` / `register_player` (inscription, en attente) ;
+  - `admin_approve` / `admin_reject` ;
+  - `admin_create_player` (code choisi) ;
+  - `admin_set_code`.
+- Colonne `players.approved` : false tant que l'admin n'a pas validé. Un joueur en attente ne voit que sa propre fiche.
+- L'admin ne joue pas : `isPlayable()` exclut les admins et les joueurs en attente.
 - Garde-fous SQL : `players_guard` et `matches_guard`.
 - Identifiant technique d'un joueur : `<id>@joueurs.tcm-defi.fr`, avec le code comme mot de passe.
 

@@ -3,16 +3,17 @@ import { useStore } from './store';
 import { useUi } from './uiStore';
 import type { ChallengeStatus, Match, Player, RankingMode, Settings } from './types';
 import { FORMAT_LABEL, fmtAgo, fmtScore, fmtShort, fullName } from './format';
-import { ADULT, ADULT_ALL, GENERALS, GIRLS, WOMEN, allGroups, groupOf, inGroup, isPlayable } from './categories';
+import { ADULT, ADULT_ALL, GENERALS, GIRLS, WOMEN, allGroups, groupOf, inGroup, inTournament, isPlayable, participantsLabel } from './categories';
 import { isOverdue } from './rules';
 import { addDays, fmtRange, toDay, tournamentStatus } from './tournament';
 import { ArchiveView } from './ArchiveView';
 import { LEVELS } from './levels';
 import { GoogleG, IconAlert, IconBack, IconPlus, IconShield } from './Icons';
 import { errMsg, supabase } from './supabase';
+import { codeError } from './code';
 import { MatchMeta } from './Meta';
 import { ScoreForm } from './MatchCard';
-import { Avatar, Badge, Button, Card, ConfirmButton, Empty, Field, SectionTitle, Sheet, challengeLabel, cx, inputCls, matchLabel } from './ui';
+import { Avatar, Badge, Button, Card, ConfirmButton, Empty, Field, FieldGroup, SectionTitle, Sheet, challengeLabel, cx, inputCls, matchLabel } from './ui';
 import { MODE_LABEL } from './Ranking';
 
 type Section = 'overview' | 'players' | 'categories' | 'challenges' | 'matches' | 'disputes' | 'ranking' | 'news' | 'season';
@@ -121,6 +122,7 @@ function Overview({ onGo }: { onGo: (s: Section) => void }) {
       <SectionTitle>Statistiques du tournoi</SectionTitle>
       <div className="grid grid-cols-2 gap-2">
         <Stat label="Joueurs actifs" value={state.players.filter(isPlayable).length} />
+        <Stat label="Inscriptions à valider" value={state.players.filter((p) => p.pending).length} />
         <Stat label="Matchs validés" value={validated.length} />
         <Stat label="Défis en attente" value={state.challenges.filter((c) => c.status === 'pending').length} />
         <Stat label="Scores à confirmer" value={state.matches.filter((m) => m.status === 'result_pending').length} />
@@ -138,63 +140,77 @@ function Overview({ onGo }: { onGo: (s: Section) => void }) {
   );
 }
 
-/** Code à transmettre au joueur. Affiché une seule fois : il n'est stocké nulle part en clair. */
-function CodeCard({ player: p, code, onDone }: { player: Player; code: string; onDone: () => void }) {
+/** Saisie d'un code de 6 chiffres choisi par le joueur. */
+function CodeInput({ id, value, onChange, label }: { id: string; value: string; onChange: (v: string) => void; label: string }) {
+  return (
+    <Field label={label}>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="off"
+        className="h-14 w-full rounded-xl border border-court-200 bg-white text-center font-display text-3xl font-bold tracking-[0.4em] outline-none focus:border-court-500"
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
+      />
+    </Field>
+  );
+}
+
+/** Code oublié : le joueur choisit un nouveau code, l'admin le tape. */
+function NewCode({ player: p, onDone }: { player: Player; onDone: () => void }) {
   const { toast } = useUi();
-  const copy = () => {
-    try {
-      navigator.clipboard.writeText(code).then(() => toast('Code copié'), () => toast('Recopie le code à la main', 'info'));
-    } catch {
-      toast('Recopie le code à la main', 'info');
-    }
-  };
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const err = code.length === 6 ? codeError(code) : null;
   return (
     <div>
-      <div className="flex items-center gap-3">
-        <Avatar player={p} size={48} />
-        <div className="min-w-0">
-          <p className="truncate font-display text-xl font-bold">{fullName(p)}</p>
-          <p className="text-sm text-ink-mute">{groupOf(p)}</p>
-        </div>
-      </div>
-      <div className="mt-4 rounded-2xl bg-court-800 p-5 text-center text-white">
-        <p className="text-xs font-semibold uppercase tracking-wider text-court-200">Code de connexion</p>
-        <p className="code-digits mt-1 select-all font-display text-5xl font-extrabold tracking-[0.25em] text-ball">{code}</p>
-      </div>
-      <p className="mt-3 text-sm text-ink-soft">
-        Donne ces 6 chiffres à {p.firstName} (de vive voix, par SMS…). Pour se connecter, {p.firstName} tape son prénom, le choisit dans la liste, puis tape le code. Ensuite, s’il a un compte Google, il peut le relier dans son profil pour se connecter en un appui.
-      </p>
-      <p className="mt-2 text-xs font-semibold text-red-700">Note-le maintenant : il ne sera plus affiché.</p>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <Button variant="secondary" onClick={copy}>Copier</Button>
-        <Button onClick={onDone}>C’est noté</Button>
-      </div>
+      <p className="mb-3 text-sm text-ink-soft">Demande à {p.firstName} le nouveau code qu’il ou elle veut, puis tape-le ici. L’ancien code ne marchera plus.</p>
+      <CodeInput id="new-code" label="Nouveau code (6 chiffres)" value={code} onChange={setCode} />
+      {err && <p className="mb-3 text-sm font-semibold text-red-600">{err}</p>}
+      <Button
+        full
+        disabled={code.length < 6 || !!err || busy}
+        onClick={async () => {
+          setBusy(true);
+          const { error } = await supabase.rpc('admin_set_code', { pid: p.id, code });
+          setBusy(false);
+          if (error) return toast(errMsg(error), 'info');
+          toast(`Nouveau code enregistré pour ${p.firstName}`);
+          onDone();
+        }}
+      >
+        Enregistrer le nouveau code
+      </Button>
     </div>
   );
 }
 
-function PlayerForm({ initial, onSaved, onNewCode }: { initial?: Player; onSaved: (p: Player, code?: string) => void; onNewCode: (p: Player) => void }) {
+function PlayerForm({ initial, onSaved, onNewCode }: { initial?: Player; onSaved: (p: Player) => void; onNewCode: (p: Player) => void }) {
   const { state, dispatch, refresh } = useStore();
   const { toast } = useUi();
   const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState('');
   const [f, setF] = useState<Player>(
     initial ?? {
       id: `p${Date.now().toString(36)}`, firstName: '', lastName: '', category: state.categories[2] ?? state.categories[0], sex: 'M',
       avatarColor: '#2a9447', active: true, seed: state.players.length + 1,
     },
   );
-  const ok = f.firstName.trim() && f.lastName.trim();
+  const codeErr = !initial && code.length === 6 ? codeError(code) : null;
+  const ok = f.firstName.trim() && f.lastName.trim() && (initial || (code.length === 6 && !codeErr));
   return (
     <div>
       <Field label="Prénom"><input id="pf-first" className={inputCls} value={f.firstName} onChange={(e) => setF({ ...f, firstName: e.target.value })} /></Field>
       <Field label="Nom"><input id="pf-last" className={inputCls} value={f.lastName} onChange={(e) => setF({ ...f, lastName: e.target.value })} /></Field>
-      <Field label="Genre">
+      <FieldGroup label="Genre">
         <div className="grid grid-cols-2 gap-2">
           {([['M', 'Garçon / homme'], ['F', 'Fille / femme']] as const).map(([v, l]) => (
             <button key={v} onClick={() => setF({ ...f, sex: v })} className={cx('min-h-[44px] rounded-xl text-sm font-semibold ring-1', f.sex === v ? 'bg-court-700 text-white ring-court-700' : 'bg-white text-ink-soft ring-court-200')}>{l}</button>
           ))}
         </div>
-      </Field>
+      </FieldGroup>
       <Field label="Niveau de jeu (classement FFT)">
         <select id="pf-level" className={inputCls} value={f.level ?? ''} onChange={(e) => setF({ ...f, level: e.target.value || undefined })}>
           <option value="">Non renseigné</option>
@@ -214,10 +230,16 @@ function PlayerForm({ initial, onSaved, onNewCode }: { initial?: Player; onSaved
         </label>
       )}
       {initial && (
-        <label className="mb-4 flex items-center gap-2 text-sm font-semibold">
-          <input id="pf-admin" type="checkbox" className="h-5 w-5 accent-court-600" checked={!!f.isAdmin} onChange={(e) => setF({ ...f, isAdmin: e.target.checked })} />
-          Administrateur
+        <label className="mb-4 flex items-start gap-2 text-sm">
+          <input id="pf-admin" type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-court-600" checked={!!f.isAdmin} onChange={(e) => setF({ ...f, isAdmin: e.target.checked })} />
+          <span><b>Administrateur</b><br /><span className="text-ink-mute">Gère le tournoi mais ne joue pas : n’apparaît plus dans les matchs ni les classements.</span></span>
         </label>
+      )}
+      {!initial && (
+        <>
+          <CodeInput id="pf-code" label="Code choisi par le joueur (6 chiffres)" value={code} onChange={setCode} />
+          {codeErr && <p className="-mt-2 mb-3 text-sm font-semibold text-red-600">{codeErr}</p>}
+        </>
       )}
       {initial?.google && (
         <p className="mb-4 rounded-xl bg-mist px-3 py-2 text-sm text-ink-soft">
@@ -237,20 +259,20 @@ function PlayerForm({ initial, onSaved, onNewCode }: { initial?: Player; onSaved
           // Nouveau joueur : la base crée son compte et son code.
           setBusy(true);
           const { id: _id, code: _c, ...data } = p;
-          const { data: rows, error } = await supabase.rpc('admin_create_player', { player: data });
+          const { data: newId, error } = await supabase.rpc('admin_create_player', { player: data, code });
           setBusy(false);
           if (error) return toast(errMsg(error), 'info');
-          const row = (rows as { player_id: string; code: string }[])[0];
           refresh();
-          onSaved({ ...p, id: row.player_id }, row.code);
+          toast(`${p.firstName} ajouté : il se connecte avec son prénom et son code`);
+          onSaved({ ...p, id: newId as string });
         }}
       >
         {busy ? 'Création…' : initial ? 'Enregistrer' : 'Ajouter le joueur'}
       </Button>
       {initial && (
-        <ConfirmButton variant="ghost" full className="mt-2 text-sm" confirmLabel="Confirmer : l’ancien code ne marchera plus" onConfirm={() => onNewCode(f)}>
-          Code oublié ? Donner un nouveau code
-        </ConfirmButton>
+        <Button variant="ghost" full className="mt-2 text-sm" onClick={() => onNewCode(f)}>
+          Code oublié ? Enregistrer un nouveau code
+        </Button>
       )}
     </div>
   );
@@ -260,12 +282,13 @@ function Players() {
   const { state, dispatch } = useStore();
   const { toast } = useUi();
   const [edit, setEdit] = useState<Player | 'new' | null>(null);
-  const [shown, setShown] = useState<{ player: Player; code: string } | null>(null);
-  const sorted = [...state.players].sort((a, b) => a.lastName.localeCompare(b.lastName));
+  const [codeFor, setCodeFor] = useState<Player | null>(null);
+  const sorted = [...state.players].filter((p) => !p.pending).sort((a, b) => a.lastName.localeCompare(b.lastName));
   return (
     <div>
+      <PendingList />
       <Button full variant="ball" className="mt-3" onClick={() => setEdit('new')}><IconPlus size={18} /> Ajouter un joueur</Button>
-      <p className="mt-2 text-xs text-ink-mute">Un code de 6 chiffres est créé automatiquement. Tu le donnes au joueur, c’est tout.</p>
+      <p className="mt-2 text-xs text-ink-mute">En général, les joueurs s’inscrivent eux-mêmes depuis l’écran de connexion et choisissent leur code. Ici, tu peux aussi ajouter un joueur toi-même avec le code qu’il a choisi.</p>
       <ul className="mt-3 space-y-2">
         {sorted.map((p) => (
           <li key={p.id} className={cx('flex items-center gap-3 rounded-2xl bg-white p-3 shadow-card', !p.active && 'opacity-60')}>
@@ -290,20 +313,109 @@ function Players() {
           <PlayerForm
             key={edit === 'new' ? 'new' : edit.id}
             initial={edit === 'new' ? undefined : edit}
-            onSaved={(p, code) => { setEdit(null); if (code) setShown({ player: p, code }); }}
-            onNewCode={async (p) => {
-              const { data, error } = await supabase.rpc('admin_new_code', { pid: p.id });
-              if (error) return toast(errMsg(error), 'info');
-              setEdit(null);
-              setShown({ player: p, code: data as string });
-            }}
+            onSaved={() => setEdit(null)}
+            onNewCode={(p) => { setEdit(null); setCodeFor(p); }}
           />
         )}
       </Sheet>
-      <Sheet open={!!shown} onClose={() => setShown(null)} title="Code du joueur">
-        {shown && <CodeCard player={shown.player} code={shown.code} onDone={() => setShown(null)} />}
+      <Sheet open={!!codeFor} onClose={() => setCodeFor(null)} title="Nouveau code">
+        {codeFor && <NewCode key={codeFor.id} player={codeFor} onDone={() => setCodeFor(null)} />}
       </Sheet>
     </div>
+  );
+}
+
+/** Inscriptions faites par les joueurs, à valider. */
+function PendingList() {
+  const { state, refresh } = useStore();
+  const { toast } = useUi();
+  const [busy, setBusy] = useState<string | null>(null);
+  const pending = state.players.filter((p) => p.pending);
+  if (!pending.length) return null;
+  const act = async (p: Player, ok: boolean) => {
+    setBusy(p.id);
+    const { error } = await supabase.rpc(ok ? 'admin_approve' : 'admin_reject', { pid: p.id });
+    setBusy(null);
+    if (error) return toast(errMsg(error), 'info');
+    toast(ok ? `${p.firstName} peut jouer !` : `Inscription de ${p.firstName} refusée`, ok ? 'ok' : 'info');
+    refresh();
+  };
+  return (
+    <div className="mt-3 rounded-2xl bg-ball-soft p-3">
+      <p className="mb-2 font-display text-lg font-bold text-court-900">Inscriptions à valider ({pending.length})</p>
+      <ul className="space-y-2">
+        {pending.map((p) => (
+          <li key={p.id} className="rounded-xl bg-white p-3 shadow-card">
+            <div className="flex items-center gap-3">
+              <Avatar player={p} size={38} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{fullName(p)}</span>
+                <span className="block text-xs text-ink-mute">{p.category} · {p.sex === 'F' ? 'fille / femme' : 'garçon / homme'}</span>
+              </span>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Button disabled={busy === p.id} onClick={() => void act(p, true)}>Valider</Button>
+              <ConfirmButton variant="danger" confirmLabel="Confirmer le refus" onConfirm={() => void act(p, false)}>Refuser</ConfirmButton>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-ink-mute">Vérifie que c’est bien un joueur du club. Après validation, tu peux corriger sa catégorie ou son niveau dans sa fiche.</p>
+    </div>
+  );
+}
+
+/** Choix des participants du tournoi : catégories d'âge et genre. */
+function Participants() {
+  const { state, dispatch } = useStore();
+  const s = state.settings;
+  const cats = state.categories;
+  const open = s.openCategories?.length ? s.openCategories : cats;
+  const sex = s.openSex ?? 'all';
+  const setCats = (next: string[]) => dispatch({ type: 'UPDATE_SETTINGS', patch: { openCategories: next.length === cats.length ? [] : next } });
+  const toggle = (c: string) => {
+    const next = open.includes(c) ? open.filter((x) => x !== c) : [...open, c];
+    if (next.length) setCats(cats.filter((x) => next.includes(x)));
+  };
+  const youth = cats.filter((c) => c !== ADULT);
+  const count = state.players.filter((p) => isPlayable(p) && inTournament(p, s)).length;
+  const presets: [string, string[], 'all' | 'F' | 'M'][] = [
+    ['Tout le monde', [], 'all'],
+    ['Jeunes', youth, 'all'],
+    ['Filles', youth, 'F'],
+    ['Adultes', [ADULT], 'all'],
+  ];
+  return (
+    <Card>
+      <p className="mb-2 text-sm text-ink-soft">Choisis qui joue ce tournoi. Les autres joueurs gardent leur compte mais n’apparaissent pas dans les classements et ne peuvent pas être défiés.</p>
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-mute">Raccourcis</p>
+      <div className="mb-3 flex flex-wrap gap-2">
+        {presets.map(([l, c, g]) => (
+          <button key={l} type="button" onClick={() => dispatch({ type: 'UPDATE_SETTINGS', patch: { openCategories: c.length === cats.length ? [] : c, openSex: g } })} className="min-h-[36px] rounded-full bg-court-50 px-3 text-sm font-semibold text-court-800">
+            {l}
+          </button>
+        ))}
+      </div>
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-mute">Catégories d’âge</p>
+      <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Catégories du tournoi">
+        {cats.map((c) => (
+          <button key={c} type="button" aria-pressed={open.includes(c)} onClick={() => toggle(c)} className={cx('min-h-[40px] rounded-full px-3 text-sm font-semibold ring-1', open.includes(c) ? 'bg-court-700 text-white ring-court-700' : 'bg-white text-ink-mute ring-court-200 line-through')}>
+            {open.includes(c) ? '✓ ' : ''}{c}
+          </button>
+        ))}
+      </div>
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-mute">Genre</p>
+      <div className="mb-3 grid grid-cols-3 gap-2" role="group" aria-label="Genre des participants">
+        {([['all', 'Tous'], ['F', 'Filles / femmes'], ['M', 'Garçons / hommes']] as const).map(([v, l]) => (
+          <button key={v} type="button" aria-pressed={sex === v} onClick={() => dispatch({ type: 'UPDATE_SETTINGS', patch: { openSex: v } })} className={cx('min-h-[44px] rounded-xl px-1 text-sm font-semibold ring-1', sex === v ? 'bg-court-700 text-white ring-court-700' : 'bg-white text-ink-soft ring-court-200')}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <p className="rounded-xl bg-ball-soft px-3 py-2 text-sm text-court-900">
+        <b>Ce tournoi : {participantsLabel(s, cats)}</b> · {count} joueur{count > 1 ? 's' : ''} participe{count > 1 ? 'nt' : ''}
+      </p>
+    </Card>
   );
 }
 
@@ -542,14 +654,27 @@ function RankingRules() {
             </li>
           ))}
         </ul>
-        <div className="mt-2 flex gap-2">
-          <select id="new-handicap-kind" aria-label="Type de défi" className={cx(inputCls, 'w-24 shrink-0 px-2')} value={hcKind} onChange={(e) => setHcKind(e.target.value as 'jeu' | 'score' | 'flash')}>
-            <option value="jeu">Jeu</option>
-            <option value="score">Score</option>
-            <option value="flash">Flash</option>
-          </select>
-          <input id="new-handicap" className={inputCls} placeholder={hcKind === 'score' ? 'Ex. : je commence tous les jeux à 0/40' : hcKind === 'flash' ? 'Nouveau défi flash (sans bonus)' : 'Nouveau défi de jeu'} value={hc} onChange={(e) => setHc(e.target.value)} />
+        <div className="mt-4 rounded-2xl border-2 border-dashed border-court-200 p-3">
+          <p className="mb-2 font-semibold text-court-900">Ajouter un défi</p>
+          <div className="mb-2 grid grid-cols-3 gap-2" role="group" aria-label="Type de défi">
+            {([['jeu', 'Jeu', 'avec bonus'], ['score', 'Score', 'avec bonus'], ['flash', 'Flash', 'sans bonus']] as const).map(([v, l, sub]) => (
+              <button key={v} type="button" onClick={() => setHcKind(v)} className={cx('min-h-[48px] rounded-xl text-sm font-semibold ring-1', hcKind === v ? 'bg-court-700 text-white ring-court-700' : 'bg-white text-ink-soft ring-court-200')}>
+                {l}<span className={cx('block text-[11px] font-normal', hcKind === v ? 'text-court-100' : 'text-ink-mute')}>{sub}</span>
+              </button>
+            ))}
+          </div>
+          <textarea
+            id="new-handicap"
+            rows={2}
+            maxLength={120}
+            className={cx(inputCls, 'min-h-[76px] resize-none py-2 leading-snug')}
+            placeholder={hcKind === 'score' ? 'Ex. : je commence tous les jeux à 0/40' : hcKind === 'flash' ? 'Ex. : je ne joue que des amorties' : 'Ex. : je joue sans coup droit'}
+            value={hc}
+            onChange={(e) => setHc(e.target.value)}
+          />
+          <p className="mb-2 mt-1 text-right text-xs text-ink-mute">{hc.length}/120</p>
           <Button
+            full
             disabled={!hc.trim()}
             onClick={() => {
               const label = hc.trim();
@@ -558,7 +683,7 @@ function RankingRules() {
               toast(hcKind === 'score' ? 'Défi de score ajouté' : hcKind === 'flash' ? 'Défi flash ajouté' : 'Défi de jeu ajouté');
             }}
           >
-            Ajouter
+            Ajouter ce défi
           </Button>
         </div>
       </Card>
@@ -671,6 +796,9 @@ function Season() {
         <p className="text-xs text-ink-mute">En dehors de ces dates, les joueurs ne peuvent pas lancer de défi.</p>
       </Card>
 
+      <SectionTitle>Participants du tournoi</SectionTitle>
+      <Participants />
+
       <SectionTitle>Créer un nouveau tournoi</SectionTitle>
       <Card>
         <p className="mb-3 text-sm text-ink-soft">
@@ -705,7 +833,7 @@ function Season() {
         {state.archives.map((a) => (
           <Card key={a.id} onClick={() => setOpen(a.id)}>
             <p className="font-semibold">{a.name}</p>
-            <p className="text-xs text-ink-mute">{a.start && a.end ? fmtRange(a.start, a.end) : `terminé le ${fmtShort(a.endedAt)}`} · {a.matchCount} matchs · {Object.keys(a.rankings ?? {}).length} classements</p>
+            <p className="text-xs text-ink-mute">{a.start && a.end ? fmtRange(a.start, a.end) : `terminé le ${fmtShort(a.endedAt)}`} · {a.matchCount} matchs · {Object.keys(a.rankings ?? {}).length} classements{a.participants && a.participants !== 'tout le monde' ? ` · ${a.participants}` : ''}</p>
             {a.podium.length > 0 && <p className="mt-1 text-sm">🥇 {a.podium[0]} · 🥈 {a.podium[1]} · 🥉 {a.podium[2]}</p>}
           </Card>
         ))}

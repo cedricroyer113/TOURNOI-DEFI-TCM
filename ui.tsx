@@ -154,6 +154,16 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   );
 }
 
+/** Comme Field, mais pour un groupe de boutons (un <label> autour de plusieurs boutons les mélange). */
+export function FieldGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="mb-3" role="group" aria-label={label}>
+      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-mute">{label}</span>
+      {children}
+    </div>
+  );
+}
+
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="mb-3 block">

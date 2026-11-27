@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { ChallengeComposer, PlayerSheet } from './Challenge';
 import { BottomNav, Header, NotificationCenter, Toasts } from './Chrome';
-import { Login } from './Login';
+import { Login, Pending } from './Login';
 import { Ball } from './Icons';
 import { Admin } from './Admin';
 import { Challenges } from './Challenges';
@@ -24,6 +24,14 @@ function Shell() {
         <Ball size={56} />
         <p className="font-display text-lg font-bold uppercase tracking-wide">Chargement…</p>
       </div>
+    );
+  }
+  if (status === 'pending') {
+    return (
+      <>
+        <Pending />
+        <Toasts />
+      </>
     );
   }
   if (status !== 'ready') {

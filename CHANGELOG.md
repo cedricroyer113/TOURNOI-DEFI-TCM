@@ -1,5 +1,30 @@
 # Historique des versions
 
+## v1.1.0 — 27/11/2026
+- **Inscription par le joueur lui-même :**
+  - sur l'écran de connexion, « Je m'inscris » demande le prénom, le nom, le genre et la catégorie ;
+  - le joueur **choisit son propre code** à 6 chiffres. Les codes trop simples sont refusés ;
+  - l'écran « Inscription envoyée » s'affiche jusqu'à la validation, puis l'appli s'ouvre toute seule.
+- **L'admin valide les inscriptions :**
+  - une notification et un bandeau sur l'accueil l'avertissent ;
+  - il valide ou refuse dans Admin → Joueurs. Un refus supprime le compte ;
+  - tant qu'un joueur n'est pas validé, il ne voit rien et ne peut rien faire.
+- **Codes personnels partout :**
+  - premier admin : il choisit son code ;
+  - ajout d'un joueur par l'admin : l'admin tape le code choisi par le joueur ;
+  - code oublié : l'admin tape le nouveau code choisi par le joueur ;
+  - plus aucun code n'est créé automatiquement.
+- **L'administrateur ne joue pas :**
+  - il n'apparaît dans aucun classement ;
+  - on ne peut pas le défier, et il ne peut défier personne ;
+  - son accueil affiche un tableau de bord (joueurs, matchs, scores en attente, litiges).
+- **Participants du tournoi** (Admin → Tournoi) :
+  - l'admin choisit qui joue : des catégories d'âge et/ou un genre. Raccourcis : tout le monde, jeunes, filles, adultes ;
+  - les autres joueurs gardent leur compte, mais ne figurent pas dans les classements et ne peuvent ni défier ni être défiés. Un message les prévient sur leur accueil ;
+  - les participants sont notés dans les tournois sauvegardés.
+- **Ajout d'un défi** (Admin → Règles) : grande zone de texte (120 caractères) et gros boutons Jeu / Score / Flash. Avant, le champ était trop petit pour voir ce qu'on écrivait.
+- Base : le script `schema.sql` v1.1 se relance par-dessus la v1.0, sans perte de données.
+
 ## v1.0.1 — 27/11/2026 — version « sans dossiers »
 - Tous les fichiers sont à la racine du dépôt, sans aucun dossier. On peut donc tout envoyer d'un coup sur GitHub (Add file → Upload files).
 - Fichiers renommés pour éviter les doublons :

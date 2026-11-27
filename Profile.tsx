@@ -117,6 +117,8 @@ export function Profile() {
         </button>
       )}
 
+      {!me.isAdmin && (
+        <>
       <SectionTitle>Mes statistiques</SectionTitle>
       <div className="grid grid-cols-2 gap-2">
         {stats.map(([k, v, sub]) => (
@@ -174,6 +176,9 @@ export function Profile() {
         </Card>
       )}
 
+        </>
+      )}
+
       <SectionTitle>Mes classements suivis</SectionTitle>
       <FavRankings />
 
@@ -205,7 +210,7 @@ export function Profile() {
         </label>
       </Card>
 
-      <p className="mt-6 text-center text-xs text-ink-mute">Tournoi Défi TCM · v1.0.1</p>
+      <p className="mt-6 text-center text-xs text-ink-mute">Tournoi Défi TCM · v1.1.0</p>
     </div>
   );
 }

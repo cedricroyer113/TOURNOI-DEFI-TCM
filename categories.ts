@@ -1,4 +1,4 @@
-import type { Player } from './types';
+import type { Player, Settings } from './types';
 
 export const ADULT = 'Adultes';
 export const GIRLS = 'Filles';
@@ -45,7 +45,29 @@ export const favsOf = (p: Player, groups: string[]) => {
   return favs.length ? favs : groups.slice(0, 1);
 };
 
+/**
+ * Le joueur fait-il partie des participants du tournoi en cours ?
+ * (l'admin peut réserver un tournoi à certaines catégories et/ou à un genre).
+ * Un jeune autorisé au classement adultes participe aussi à un tournoi ouvert aux adultes.
+ */
+export function inTournament(p: Player, s: Pick<Settings, 'openCategories' | 'openSex'>): boolean {
+  const cats = s.openCategories ?? [];
+  const catOk = cats.length === 0 || cats.includes(p.category) || (!!p.adultRanking && cats.includes(ADULT));
+  const sexOk = !s.openSex || s.openSex === 'all' || p.sex === s.openSex;
+  return catOk && sexOk;
+}
+
+/** Texte des participants, ex. « 12 ans, 14 ans · filles » ou « tout le monde ». */
+export function participantsLabel(s: Pick<Settings, 'openCategories' | 'openSex'>, all: string[] = []): string {
+  const cats = s.openCategories ?? [];
+  const c = cats.length === 0 || (all.length > 0 && all.every((x) => cats.includes(x))) ? '' : all.filter((x) => cats.includes(x)).concat(cats.filter((x) => !all.includes(x))).join(', ');
+  const g = s.openSex === 'F' ? 'filles / femmes' : s.openSex === 'M' ? 'garçons / hommes' : '';
+  if (!c && !g) return 'tout le monde';
+  return [c, g].filter(Boolean).join(' · ');
+}
+
 /** Compte actif : peut jouer et apparaît au classement. */
-export const isPlayable = (p?: Player) => !!p && p.active;
+/** Joueur qui participe au tournoi : actif, inscription validée, et pas administrateur (l'admin ne joue pas). */
+export const isPlayable = (p?: Player) => !!p && p.active && !p.isAdmin && !p.pending;
 
 export const ordinal = (n: number) => `${n}${n === 1 ? 'er' : 'e'}`;

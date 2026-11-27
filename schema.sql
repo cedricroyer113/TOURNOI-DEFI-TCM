@@ -1,5 +1,5 @@
 -- =====================================================================
--- TOURNOI DÉFI TCM — base de données Supabase (v1.0)
+-- TOURNOI DÉFI TCM — base de données Supabase (v1.1)
 -- À coller en entier dans Supabase → SQL Editor → New query → Run.
 -- On peut le relancer sans risque : il ne supprime aucune donnée.
 -- =====================================================================
@@ -34,6 +34,9 @@ create table if not exists public.config (
   updated_at timestamptz not null default now()
 );
 
+-- v1.1 : inscription par le joueur lui-même, validée par l'admin.
+alter table public.players add column if not exists approved boolean not null default true;
+
 create index if not exists notifications_user_idx on public.notifications ((data->>'userId'));
 
 -- Réglages par défaut (le tournoi démarre aujourd'hui pour 3 semaines ; modifiable dans l'appli).
@@ -52,12 +55,12 @@ on conflict (id) do nothing;
 -- ---------------------------------------------------------------------
 create or replace function public.my_player_id() returns text
 language sql stable security definer set search_path = '' as $$
-  select id from public.players where auth_user_id = auth.uid()
+  select id from public.players where auth_user_id = auth.uid() and approved
 $$;
 
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select coalesce((select is_admin from public.players where auth_user_id = auth.uid()), false)
+  select coalesce((select is_admin from public.players where auth_user_id = auth.uid() and approved), false)
 $$;
 
 -- ---------------------------------------------------------------------
@@ -87,13 +90,14 @@ begin
 end $$;
 
 -- Joueurs : tout le monde (connecté) voit la liste ; on ne modifie que soi (ses classements suivis, Google) ; l'admin modifie tout.
-create policy players_read   on public.players for select to authenticated using (true);
+create policy players_read   on public.players for select to authenticated
+  using ((approved and (select public.my_player_id()) is not null) or auth_user_id = (select auth.uid()) or (select public.is_admin()));
 create policy players_update on public.players for update to authenticated
   using ((select public.is_admin()) or auth_user_id = (select auth.uid()))
   with check ((select public.is_admin()) or auth_user_id = (select auth.uid()));
 
 -- Défis : lus par tous ; créés par soi ; modifiés par les deux joueurs concernés ou l'admin.
-create policy challenges_read   on public.challenges for select to authenticated using (true);
+create policy challenges_read   on public.challenges for select to authenticated using ((select public.my_player_id()) is not null);
 create policy challenges_insert on public.challenges for insert to authenticated
   with check ((select public.is_admin()) or (data->>'fromId' = (select public.my_player_id()) and data->>'status' = 'pending'));
 create policy challenges_update on public.challenges for update to authenticated
@@ -102,7 +106,7 @@ create policy challenges_update on public.challenges for update to authenticated
 create policy challenges_delete on public.challenges for delete to authenticated using ((select public.is_admin()));
 
 -- Matchs : lus par tous ; créés et modifiés par les deux joueurs ou l'admin (voir aussi le garde-fou plus bas).
-create policy matches_read   on public.matches for select to authenticated using (true);
+create policy matches_read   on public.matches for select to authenticated using ((select public.my_player_id()) is not null);
 create policy matches_insert on public.matches for insert to authenticated
   with check ((select public.is_admin()) or (select public.my_player_id()) in (data->>'playerA', data->>'playerB'));
 create policy matches_update on public.matches for update to authenticated
@@ -118,13 +122,13 @@ create policy notifications_update on public.notifications for update to authent
 create policy notifications_delete on public.notifications for delete to authenticated using (data->>'userId' = (select public.my_player_id()) or (select public.is_admin()));
 
 -- Annonces, archives des tournois, animations flash, réglages : lus par tous, modifiés par l'admin.
-create policy announcements_read  on public.announcements  for select to authenticated using (true);
+create policy announcements_read  on public.announcements  for select to authenticated using ((select public.my_player_id()) is not null);
 create policy announcements_write on public.announcements  for all    to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
-create policy archives_read       on public.archives       for select to authenticated using (true);
+create policy archives_read       on public.archives       for select to authenticated using ((select public.my_player_id()) is not null);
 create policy archives_write      on public.archives       for all    to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
-create policy sessions_read       on public.flash_sessions for select to authenticated using (true);
+create policy sessions_read       on public.flash_sessions for select to authenticated using ((select public.my_player_id()) is not null);
 create policy sessions_write      on public.flash_sessions for all    to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
-create policy config_read         on public.config         for select to authenticated using (true);
+create policy config_read         on public.config         for select to authenticated using ((select public.my_player_id()) is not null);
 create policy config_write        on public.config         for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
 
 -- ---------------------------------------------------------------------
@@ -139,6 +143,7 @@ begin
   new.id := old.id;
   new.is_admin := old.is_admin;
   new.auth_user_id := old.auth_user_id;
+  new.approved := old.approved;
   new.data := (old.data - 'favRankings' - 'google')
     || coalesce((select jsonb_object_agg(k, v) from jsonb_each(new.data) as e(k, v) where k in ('favRankings', 'google')), '{}'::jsonb);
   return new;
@@ -201,6 +206,21 @@ begin
   return up or down;
 end $$;
 
+create or replace function tcm_private.check_code(c text) returns void
+language plpgsql immutable as $$
+begin
+  if c is null or c !~ '^\d{6}$' then raise exception 'Le code doit faire exactement 6 chiffres'; end if;
+  if tcm_private.too_easy(c) then raise exception 'Code trop facile à deviner (ex. 111111 ou 123456)'; end if;
+end $$;
+
+create or replace function tcm_private.notify(uid_player text, title text, body text, target text) returns void
+language sql volatile set search_path = '' as $$
+  insert into public.notifications (id, data) values (
+    'n' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 14),
+    jsonb_build_object('id', 'n' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 14), 'userId', uid_player, 'type', 'account',
+      'title', title, 'body', body, 'date', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'read', false, 'target', target))
+$$;
+
 create or replace function tcm_private.gen_code() returns text
 language plpgsql volatile set search_path = '' as $$
 declare b bytea; c text;
@@ -258,11 +278,12 @@ language sql stable security definer set search_path = '' as $$
   select not exists (select 1 from public.players)
 $$;
 
--- Première installation : crée le compte administrateur et renvoie son code (une seule fois possible).
-create or replace function public.setup_admin(first_name text, last_name text, sex text, category text)
-returns table (player_id text, code text)
+-- Première installation : crée le compte administrateur avec le code qu'il a choisi (une seule fois possible).
+drop function if exists public.setup_admin(text, text, text, text);
+create or replace function public.setup_admin(first_name text, last_name text, sex text, category text, code text)
+returns text
 language plpgsql volatile security definer set search_path = '' as $$
-declare pid text := tcm_private.new_player_id(); c text := tcm_private.gen_code(); uid uuid;
+declare pid text := tcm_private.new_player_id(); uid uuid;
 begin
   lock table public.players in exclusive mode;
   if exists (select 1 from public.players) then
@@ -271,51 +292,109 @@ begin
   if coalesce(trim(first_name), '') = '' or coalesce(trim(last_name), '') = '' then
     raise exception 'Prénom et nom obligatoires';
   end if;
-  uid := tcm_private.create_login(pid, c);
-  insert into public.players (id, auth_user_id, is_admin, data) values (pid, uid, true, jsonb_build_object(
+  perform tcm_private.check_code(code);
+  uid := tcm_private.create_login(pid, code);
+  insert into public.players (id, auth_user_id, is_admin, approved, data) values (pid, uid, true, true, jsonb_build_object(
     'firstName', trim(first_name), 'lastName', trim(last_name), 'category', category, 'sex', sex,
-    'avatarColor', '#1f7a39', 'active', true, 'seed', 1));
-  return query select pid, c;
+    'avatarColor', '#1f7a39', 'active', true, 'seed', 0));
+  return pid;
 end $$;
 
--- Admin : ajoute un joueur et renvoie son code (affiché une seule fois).
-create or replace function public.admin_create_player(player jsonb)
-returns table (player_id text, code text)
+-- Catégories proposées à l'inscription.
+create or replace function public.public_categories() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select categories from public.config where id = 1
+$$;
+
+-- Inscription d'un joueur par lui-même : il choisit son code ; il pourra jouer quand l'admin aura validé.
+create or replace function public.register_player(first_name text, last_name text, sex text, category text, code text)
+returns text
 language plpgsql volatile security definer set search_path = '' as $$
-declare pid text := tcm_private.new_player_id(); c text := tcm_private.gen_code(); uid uuid;
+declare pid text := tcm_private.new_player_id(); uid uuid; a record; fn text := trim(first_name); ln text := trim(last_name);
 begin
-  if not public.is_admin() then raise exception 'Réservé à l’administrateur'; end if;
-  uid := tcm_private.create_login(pid, c);
-  insert into public.players (id, auth_user_id, is_admin, data)
-  values (pid, uid, coalesce((player->>'isAdmin')::boolean, false), player - 'id' - 'isAdmin' - 'code');
-  return query select pid, c;
+  if not exists (select 1 from public.players) then raise exception 'Le tournoi n’est pas encore ouvert'; end if;
+  if coalesce(fn, '') = '' or coalesce(ln, '') = '' then raise exception 'Prénom et nom obligatoires'; end if;
+  if length(fn) > 30 or length(ln) > 30 then raise exception 'Prénom ou nom trop long'; end if;
+  if sex not in ('M', 'F') then raise exception 'Genre invalide'; end if;
+  if not exists (select 1 from public.config c where c.categories ? category) then raise exception 'Catégorie invalide'; end if;
+  if (select count(*) from public.players where not approved) >= 30 then
+    raise exception 'Trop d’inscriptions en attente : réessaie plus tard';
+  end if;
+  perform tcm_private.check_code(code);
+  uid := tcm_private.create_login(pid, code);
+  insert into public.players (id, auth_user_id, is_admin, approved, data) values (pid, uid, false, false, jsonb_build_object(
+    'firstName', fn, 'lastName', ln, 'category', category, 'sex', sex,
+    'avatarColor', (array['#2a9447','#1f6fb2','#c0392b','#8e44ad','#d35400','#16a085','#b7950b','#2c3e50'])[1 + floor(random() * 8)::int],
+    'active', true, 'seed', 999));
+  for a in select id from public.players where is_admin and approved loop
+    perform tcm_private.notify(a.id, 'Nouvelle inscription', fn || ' ' || ln || ' (' || category || ') attend ta validation.', 'profile');
+  end loop;
+  return pid;
 end $$;
 
--- Admin : donne un nouveau code à un joueur (l'ancien ne marche plus).
-create or replace function public.admin_new_code(pid text) returns text
+-- Admin : valide ou refuse une inscription.
+create or replace function public.admin_approve(pid text) returns void
 language plpgsql volatile security definer set search_path = '' as $$
-declare c text := tcm_private.gen_code(); uid uuid;
 begin
   if not public.is_admin() then raise exception 'Réservé à l’administrateur'; end if;
+  update public.players set approved = true, updated_at = now() where id = pid;
+  perform tcm_private.notify(pid, 'Inscription validée 🎾', 'Bienvenue dans le tournoi ! Tu peux lancer tes premiers défis.', 'home');
+end $$;
+
+create or replace function public.admin_reject(pid text) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare uid uuid;
+begin
+  if not public.is_admin() then raise exception 'Réservé à l’administrateur'; end if;
+  select auth_user_id into uid from public.players where id = pid and not approved;
+  if not found then raise exception 'Cette inscription n’est plus en attente'; end if;
+  delete from public.notifications where data->>'userId' = pid;
+  delete from public.players where id = pid;
+  if uid is not null then delete from auth.users where id = uid; end if;
+end $$;
+
+-- Admin : ajoute lui-même un joueur, avec le code choisi par le joueur.
+drop function if exists public.admin_create_player(jsonb);
+create or replace function public.admin_create_player(player jsonb, code text)
+returns text
+language plpgsql volatile security definer set search_path = '' as $$
+declare pid text := tcm_private.new_player_id(); uid uuid;
+begin
+  if not public.is_admin() then raise exception 'Réservé à l’administrateur'; end if;
+  perform tcm_private.check_code(code);
+  uid := tcm_private.create_login(pid, code);
+  insert into public.players (id, auth_user_id, is_admin, approved, data)
+  values (pid, uid, coalesce((player->>'isAdmin')::boolean, false), true, player - 'id' - 'isAdmin' - 'code' - 'pending');
+  return pid;
+end $$;
+
+-- Admin : remplace le code d'un joueur qui l'a oublié (le joueur choisit le nouveau).
+drop function if exists public.admin_new_code(text);
+create or replace function public.admin_set_code(pid text, code text) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare uid uuid;
+begin
+  if not public.is_admin() then raise exception 'Réservé à l’administrateur'; end if;
+  perform tcm_private.check_code(code);
   select auth_user_id into uid from public.players where id = pid;
   if uid is null then
-    uid := tcm_private.create_login(pid, c);
+    uid := tcm_private.create_login(pid, code);
     update public.players set auth_user_id = uid where id = pid;
   else
-    update auth.users set encrypted_password = extensions.crypt(c, extensions.gen_salt('bf')), updated_at = now() where id = uid;
+    update auth.users set encrypted_password = extensions.crypt(code, extensions.gen_salt('bf')), updated_at = now() where id = uid;
   end if;
-  return c;
 end $$;
 
 -- Qui peut appeler quoi
 revoke all on all functions in schema tcm_private from public, anon, authenticated;
-revoke all on function public.login_search(text), public.setup_needed(),
-  public.setup_admin(text, text, text, text), public.admin_create_player(jsonb), public.admin_new_code(text),
+revoke all on function public.login_search(text), public.setup_needed(), public.setup_admin(text, text, text, text, text),
+  public.public_categories(), public.register_player(text, text, text, text, text),
+  public.admin_create_player(jsonb, text), public.admin_set_code(text, text), public.admin_approve(text), public.admin_reject(text),
   public.my_player_id(), public.is_admin() from public;
-grant execute on function public.login_search(text), public.setup_needed(),
-  public.setup_admin(text, text, text, text) to anon, authenticated;
-grant execute on function public.admin_create_player(jsonb), public.admin_new_code(text),
-  public.my_player_id(), public.is_admin() to authenticated;
+grant execute on function public.login_search(text), public.setup_needed(), public.setup_admin(text, text, text, text, text),
+  public.public_categories(), public.register_player(text, text, text, text, text) to anon, authenticated;
+grant execute on function public.admin_create_player(jsonb, text), public.admin_set_code(text, text), public.admin_approve(text),
+  public.admin_reject(text), public.my_player_id(), public.is_admin() to authenticated;
 
 -- ---------------------------------------------------------------------
 -- Temps réel : chaque téléphone est prévenu dès qu'un autre joueur change quelque chose
@@ -330,4 +409,4 @@ begin
   end loop;
 end $$;
 
-select 'Base Tournoi Défi TCM prête ✅' as resultat;
+select 'Base Tournoi Défi TCM v1.1 prête ✅' as resultat;

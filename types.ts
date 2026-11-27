@@ -27,6 +27,8 @@ export interface Player {
   code?: string;
   /** Adresse du compte Google relié (facultatif) : permet de se connecter avec Google. */
   google?: string;
+  /** Inscription faite par le joueur, pas encore validée par l'admin. */
+  pending?: boolean;
 }
 
 /** timed = match en 1 h (score à la fin de l'heure) ; tb7 / tb10 = match flash en tie-break. */
@@ -136,6 +138,10 @@ export interface Settings {
   maxRankGap: number | null;
   /** Délai minimum (jours) avant de redéfier le même joueur (0 = aucun). */
   rematchDelayDays: number;
+  /** Catégories d'âge qui participent au tournoi en cours (absent ou vide = toutes). */
+  openCategories?: string[];
+  /** Genre des participants : tous, filles/femmes seulement, garçons/hommes seulement. */
+  openSex?: 'all' | 'F' | 'M';
 }
 
 export type NotifType =
@@ -191,6 +197,8 @@ export interface ArchivedSeason {
   matchCount: number;
   /** Classements sauvegardés, par nom de classement (14 ans, Filles, Général jeunes…). */
   rankings?: Record<string, RankSnapshotRow[]>;
+  /** Qui participait (ex. « 12 ans, 14 ans · filles »). */
+  participants?: string;
 }
 
 export interface AppState {

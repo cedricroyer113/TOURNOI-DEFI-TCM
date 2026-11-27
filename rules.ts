@@ -1,5 +1,5 @@
 import type { AppState, Match, MatchFormat, Score } from './types';
-import { isPlayable } from './categories';
+import { inTournament, isPlayable, participantsLabel } from './categories';
 import { fmtDayShort, tournamentStatus } from './tournament';
 import type { RankRow } from './rankingCalc';
 
@@ -15,10 +15,15 @@ export function activeCount(state: AppState, playerId: string) {
 /** null si le défi est possible, sinon la raison du blocage. */
 export function challengeBlocker(state: AppState, ranking: RankRow[], fromId: string, toId: string): string | null {
   if (fromId === toId) return 'C’est toi !';
+  if (state.players.find((p) => p.id === fromId)?.isAdmin) return 'L’administrateur ne participe pas au tournoi';
   const t = tournamentStatus(state.settings);
   if (t.state === 'upcoming') return `Le tournoi commence le ${fmtDayShort(state.settings.tournamentStart)}`;
   if (t.state === 'ended') return 'Le tournoi est terminé';
-  if (!isPlayable(state.players.find((p) => p.id === toId))) return 'Joueur indisponible';
+  const from = state.players.find((p) => p.id === fromId);
+  const to = state.players.find((p) => p.id === toId);
+  if (from && !inTournament(from, state.settings)) return `Ce tournoi est réservé : ${participantsLabel(state.settings, state.categories)}`;
+  if (!isPlayable(to)) return 'Joueur indisponible';
+  if (to && !inTournament(to, state.settings)) return 'Ce joueur ne participe pas à ce tournoi';
   const open = state.challenges.find(
     (c) => OPEN_CHALLENGE.includes(c.status) && ((c.fromId === fromId && c.toId === toId) || (c.fromId === toId && c.toId === fromId)),
   );

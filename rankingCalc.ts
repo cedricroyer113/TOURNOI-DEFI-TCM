@@ -1,5 +1,5 @@
 import type { Match, Player, Settings } from './types';
-import { groupOf, inGroup, isPlayable } from './categories';
+import { groupOf, inGroup, inTournament, isPlayable } from './categories';
 import { fairPlay } from './fairplay';
 
 export interface RankRow {
@@ -24,7 +24,7 @@ const byValidation = (a: Match, b: Match) => (a.validatedAt ?? '').localeCompare
  * - championnat : victoires, puis différence de jeux/points.
  */
 export function computeRanking(players: Player[], matches: Match[], settings: Settings, cats: string[], until?: string, group?: string): RankRow[] {
-  const pool = players.filter(isPlayable);
+  const pool = players.filter((p) => isPlayable(p) && inTournament(p, settings));
   const byId = new Map(players.map((p) => [p.id, p]));
   const find = (id: string) => byId.get(id);
   const stats = new Map<string, RankRow>();

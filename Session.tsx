@@ -3,7 +3,7 @@ import { useStore } from './store';
 import { useUi } from './uiStore';
 import type { FlashSession, HandicapPick, Match, Player } from './types';
 import { fmtShort, fmtTime, fullName } from './format';
-import { groupOf, isPlayable } from './categories';
+import { groupOf, inTournament, isPlayable } from './categories';
 import { tbTarget } from './rules';
 import { IconBack, IconBolt, IconClose, IconSearch } from './Icons';
 import { Avatar, Button, Card, ConfirmButton, Empty, SectionTitle, Sheet, cx, inputCls } from './ui';
@@ -51,7 +51,7 @@ function PlayerPicker({ selected, onChange }: { selected: string[]; onChange: (i
   const [q, setQ] = useState('');
   const [grp, setGrp] = useState('all');
   const list = state.players
-    .filter(isPlayable)
+    .filter((p) => isPlayable(p) && inTournament(p, state.settings))
     .filter((p) => grp === 'all' || groupOf(p) === grp)
     .filter((p) => !q || `${p.firstName} ${p.lastName}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => a.firstName.localeCompare(b.firstName));
