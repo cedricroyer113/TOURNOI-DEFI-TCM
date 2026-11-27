@@ -1,0 +1,71 @@
+# Fichier de reprise — Tournoi Défi TCM
+
+**État au 27/11/2026 : v1.0.1, vraie application branchée sur Supabase** (projet `tywkhnlltdbhwtqokuzg`). Version « sans dossiers » : tous les fichiers sont à la racine.
+
+## Mise en service
+1. Dans Supabase, ouvre **SQL Editor → New query**, colle tout `schema.sql`, puis clique sur **Run**. Le message « Base Tournoi Défi TCM prête ✅ » doit s'afficher.
+2. Dans Supabase, va dans **Authentication → Sign In / Providers**. Désactive **« Allow new users to sign up »** : seuls les comptes créés par l'admin pourront entrer.
+3. Mets le code sur GitHub (dépôt vide → **Add file → Upload files** → sélectionne **tous les fichiers** avec Ctrl+A → glisse-les → **Commit changes**), puis sur Vercel : **Add New → Project**, choisis le dépôt, puis **Deploy**. Vite est détecté tout seul, et aucune variable n'est nécessaire.
+4. Ouvre l'adresse Vercel. À la première ouverture, crée le compte administrateur : **note bien le code affiché**. Ajoute ensuite les joueurs dans Profil → Espace administrateur → Joueurs.
+5. Dans Supabase, va dans **Authentication → URL Configuration** et mets l'adresse Vercel dans **Site URL**.
+
+## Activer Google (plus tard, facultatif)
+1. Dans Google Cloud Console, crée un identifiant OAuth de type « Application Web ». En URI de redirection autorisé, mets `https://tywkhnlltdbhwtqokuzg.supabase.co/auth/v1/callback`.
+2. Dans Supabase, ouvre **Authentication → Sign In / Providers → Google**. Colle l'ID client et le secret, puis active le provider.
+3. Dans Supabase, active **Allow manual linking** (Authentication → Sign In / Providers) et ajoute l'adresse Vercel dans **Redirect URLs**.
+4. Dans `config.ts`, mets `GOOGLE_ENABLED = true`, puis renvoie le code sur GitHub.
+
+## Architecture des données
+- Chaque table contient une ligne par élément : `{ id, data jsonb }`. Les tables sont : players (plus les colonnes `auth_user_id` et `is_admin`), challenges, matches, notifications, announcements, archives, flash_sessions et config (une seule ligne : réglages et catégories).
+- Dans l'appli, le reducer (`store.tsx`) calcule le nouvel état. La fonction `push()` envoie ensuite à la base seulement les différences.
+- Le temps réel fonctionne ainsi : dès qu'une table change, chaque téléphone recharge les données. Le rechargement se fait aussi quand on revient dans l'appli.
+- Fonctions SQL :
+  - `login_search` ;
+  - `setup_needed` / `setup_admin` ;
+  - `admin_create_player` ;
+  - `admin_new_code`.
+- Garde-fous SQL : `players_guard` et `matches_guard`.
+- Identifiant technique d'un joueur : `<id>@joueurs.tcm-defi.fr`, avec le code comme mot de passe.
+
+## Limites connues
+- Sur Supabase, les essais de connexion sont limités par adresse IP. Il n'y a pas encore de blocage par joueur après plusieurs codes faux.
+- Les notifications push arriveront plus tard (phase 8). En attendant, la cloche de l'appli fonctionne.
+- Si deux personnes modifient exactement la même chose à la même seconde, c'est la dernière modification qui gagne.
+
+## Pour reprendre
+1. Dézippe le dossier, puis lance `npm install && npm run dev`.
+2. Lis `README.md` (règles) et `CHANGELOG.md` (historique des décisions).
+3. Garde une copie du zip : c'est la seule source du code.
+
+## Techno
+- React 18, TypeScript strict, Vite 5, Tailwind 3 (couleurs court/ball/ink/mist), framer-motion 11, polices Barlow.
+- L'état est géré par `useReducer` (`store.tsx`) et synchronisé avec Supabase.
+
+## Pièges connus (à ne pas réintroduire)
+- Ne pas utiliser `AnimatePresence mode="wait"` sur les écrans : il provoquait un écran blanc. Les écrans gardent seulement un fondu d'entrée.
+- Pas de `confirm()` natif : utiliser `ConfirmButton`, qui demande deux appuis.
+- La roue garde une copie figée des segments pendant le tirage, sinon la flèche ne pointe pas le bon défi.
+- Un seul toast à la fois.
+
+## Décisions validées par le club
+- Points : victoire 3, défaite 1. Fair-play +1 par bonus, 2 au maximum par match, pour les deux joueurs.
+- Bonus fair-play :
+  - âge : ≥ 2 catégories d'écart, annulé si le plus jeune a un niveau égal ou supérieur ;
+  - niveau : plus de 2 classements FFT d'écart ;
+  - genre : genres différents ;
+  - défi : défi de jeu ou de score relevé.
+- Défis :
+  - « -15/15 » (et non 0/15) et « 0/30 », 1 défi de score par match ;
+  - les défis flash ne donnent pas de bonus.
+- Score : confirmation sous 24 h, sinon l'admin valide.
+- Tournois datés, avec archive de tous les classements finaux sous le nom du tournoi.
+- **Comptes** :
+  - code à 6 chiffres pour tout le monde (créé par l'admin, affiché une fois, modifiable par le joueur, codes trop simples refusés) ;
+  - **Google en option**, relié depuis le profil ;
+  - pas de lien d'invitation (jugé trop compliqué).
+
+## Phases suivantes (cahier des charges)
+3 défis et matchs réels · 4 classements calculés côté serveur · 5 admin · 6 PWA hors ligne · 7 déploiement Vercel · 8 notifications Web Push · 9 tests et mise en production.
+
+## Idée en attente
+- Palmarès par joueur : ses places finales dans chaque tournoi archivé (proposée, pas encore validée).

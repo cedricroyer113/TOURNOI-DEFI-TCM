@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html { -webkit-tap-highlight-color: transparent; }
+body { @apply bg-mist font-sans text-ink antialiased; overscroll-behavior-y: none; }
+button, select, input, textarea { font: inherit; }
+
+/* Lignes de court discrètes en fond des cartes vertes */
+.court-pattern { position: relative; isolation: isolate; }
+.court-pattern::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; opacity: .14; pointer-events: none;
+  background:
+    linear-gradient(#fff, #fff) 50% 0 / 2px 100% no-repeat,
+    linear-gradient(#fff, #fff) 0 30% / 100% 2px no-repeat,
+    linear-gradient(#fff, #fff) 0 70% / 100% 2px no-repeat;
+  -webkit-mask: linear-gradient(to bottom, #000, transparent);
+          mask: linear-gradient(to bottom, #000, transparent);
+}
+.court-pattern > * { position: relative; }

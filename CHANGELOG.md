@@ -1,0 +1,87 @@
+# Historique des versions
+
+## v1.0.1 — 27/11/2026 — version « sans dossiers »
+- Tous les fichiers sont à la racine du dépôt, sans aucun dossier. On peut donc tout envoyer d'un coup sur GitHub (Add file → Upload files).
+- Fichiers renommés pour éviter les doublons :
+  - `store/ui.tsx` devient `uiStore.tsx` ;
+  - `lib/ranking.ts` devient `rankingCalc.ts`.
+- Branchement sur le nouveau projet Supabase `tywkhnlltdbhwtqokuzg`.
+
+## v1.0.0 — 27/11/2026 — vraie application (Supabase)
+- Plus de données de démo :
+  - toutes les données sont dans la base Supabase, partagées entre tous les téléphones et mises à jour en temps réel ;
+  - les boutons « 🧪 Démo », « Jouer en tant que » et « Réinitialiser » sont retirés.
+- Vrais comptes :
+  - code à 6 chiffres = mot de passe Supabase. La base le génère et l'affiche une seule fois ; il n'est jamais stocké en clair ;
+  - première ouverture : création du compte administrateur ;
+  - recherche du nom à la connexion : seulement le prénom et l'initiale du nom, avec 2 lettres minimum.
+- Sécurité (RLS) :
+  - un joueur ne modifie que ses défis et matchs ;
+  - il ne peut pas valider son propre score ;
+  - il ne peut pas toucher à un match validé, aux règles, aux annonces ni aux fiches des autres.
+- Google : prêt, mais désactivé tant qu'il n'est pas configuré (`GOOGLE_ENABLED` dans `src/config.ts`).
+- Fichier `supabase/schema.sql` : il crée toute la base en une fois.
+
+## v0.13.0 — 24/11/2026
+- **Connexion** :
+  - code à 6 chiffres pour tout le monde, avec connexion automatique au 6ᵉ chiffre et clavier numérique sur téléphone ;
+  - Google en option : « Continuer avec Google » sur l'écran de connexion, à relier ou délier dans **Profil → Compte Google**. Un compte Google non relié est refusé avec une explication ;
+  - un compte Google ne peut être relié qu'à un seul joueur.
+- **Codes** : l'admin génère des codes de 6 chiffres (affichés une seule fois). Les codes trop simples (111111, 123456, 654321…) sont refusés.
+- **Admin** :
+  - la fiche joueur indique le compte Google relié ;
+  - la vue d'ensemble compte les comptes Google reliés.
+- Code source reconstruit à l'identique de la v0.12 à partir de l'historique, après la perte du dossier.
+
+## v0.12.0
+- Comptes créés par l'admin avec un code généré (montré une fois). Le joueur se connecte avec son nom et son code, et peut changer son code dans Profil.
+
+## v0.11.0
+- **Tournois datés** (2 à 3 semaines) : pas de défi en dehors des dates.
+- **Nouveau tournoi** : il archive tous les classements finaux sous le nom du tournoi.
+- Les tournois passés se consultent dans Classement (sélecteur de tournoi).
+
+## v0.10.0
+- Animation flash :
+  - 🎲 propose un défi différent pour chacun des deux joueurs ;
+  - pas de chrono ;
+  - un seul toast à la fois.
+
+## v0.9.0
+- **Animation flash** (1 h 30) en saisie rapide :
+  - présents, paires automatiques ;
+  - choix du gagnant puis des points du perdant ;
+  - matchs officiels immédiatement.
+
+## v0.8.0
+- Bonus fair-play pour **les deux joueurs** (âge, niveau, genre). On dit « genre » au lieu de « sexe ».
+
+## v0.7.0
+- +1 fair-play si plus de 2 classements FFT d'écart.
+
+## v0.6.0
+- Niveau de jeu FFT par joueur, saisi par l'admin.
+- Le bonus d'âge est annulé si le plus jeune a un niveau égal ou supérieur.
+
+## v0.5.0
+- Classements suivis (★) avec un ordre réglable.
+- « Adultes » devient « Hommes » pour le classement masculin adulte.
+
+## v0.4.0
+- Roue de tirage au sort des défis.
+- Défis flash sans bonus.
+
+## v0.3.0
+- Défis de score « -15/15 » (et non « 0/15 ») et « 0/30 », 1 par match.
+- Confirmation du score sous 24 h.
+- Classement général adultes séparé, avec l'option pour un jeune de jouer au classement adultes.
+
+## v0.2.0
+- Catégories 10/12/14/16/18 ans, Adultes, Filles et Femmes.
+- Points : victoire 3, défaite 1, plus les bonus fair-play.
+- Défis de jeu ; formats match d'1 h et flash.
+
+## v0.1.0
+- Première maquette :
+  - accueil, classement, défis, matchs, profil, admin ;
+  - notifications simulées, PWA.

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#154d28" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Défi TCM" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icon-192.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <title>Tournoi Défi TCM</title>
+  </head>
+  <body>
+    <div id="root">
+      <!-- Écran de lancement affiché pendant le chargement -->
+      <div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#154d28;color:#fff;font-family:system-ui,sans-serif">
+        <img src="./icon-192.png" width="96" height="96" alt="" style="border-radius:24px" />
+        <div style="font-weight:800;font-style:italic;letter-spacing:.04em;font-size:22px">TOURNOI DÉFI <span style="color:#d8ee3a">TCM</span></div>
+      </div>
+    </div>
+    <script type="module" src="/main.tsx"></script>
+  </body>
+</html>
