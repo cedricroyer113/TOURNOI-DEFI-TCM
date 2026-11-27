@@ -1,5 +1,5 @@
 -- =====================================================================
--- TOURNOI DÉFI TCM — base de données Supabase (v1.1)
+-- TOURNOI DÉFI TCM — base de données Supabase (v1.2)
 -- À coller en entier dans Supabase → SQL Editor → New query → Run.
 -- On peut le relancer sans risque : il ne supprime aucune donnée.
 -- =====================================================================
@@ -26,6 +26,18 @@ create table if not exists public.notifications  (id text primary key, data json
 create table if not exists public.announcements  (id text primary key, data jsonb not null, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
 create table if not exists public.archives       (id text primary key, data jsonb not null, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
 create table if not exists public.flash_sessions (id text primary key, data jsonb not null, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+
+-- v1.2 : messagerie entre joueurs (visible par l'admin pour la modération).
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  from_id text not null references public.players(id) on delete cascade,
+  to_id text not null references public.players(id) on delete cascade,
+  body text not null check (length(trim(body)) between 1 and 1000),
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index if not exists messages_to_idx on public.messages (to_id, created_at);
+create index if not exists messages_from_idx on public.messages (from_id, created_at);
 
 create table if not exists public.config (
   id int primary key default 1 check (id = 1),
@@ -74,6 +86,7 @@ alter table public.announcements  enable row level security;
 alter table public.archives       enable row level security;
 alter table public.flash_sessions enable row level security;
 alter table public.config         enable row level security;
+alter table public.messages       enable row level security;
 
 revoke all on all tables in schema public from anon;
 grant select, insert, update, delete on all tables in schema public to authenticated;
@@ -83,7 +96,7 @@ declare t text;
 begin
   -- on repart de zéro pour les règles, pour pouvoir relancer le script
   for t in select format('%I on %I.%I', policyname, schemaname, tablename) from pg_policies where schemaname = 'public'
-    and tablename in ('players','challenges','matches','notifications','announcements','archives','flash_sessions','config')
+    and tablename in ('players','challenges','matches','notifications','announcements','archives','flash_sessions','config','messages')
   loop
     execute 'drop policy ' || t;
   end loop;
@@ -131,10 +144,31 @@ create policy sessions_write      on public.flash_sessions for all    to authent
 create policy config_read         on public.config         for select to authenticated using ((select public.my_player_id()) is not null);
 create policy config_write        on public.config         for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
 
+-- Messagerie : on écrit à l'admin, l'admin écrit à tous, et deux joueurs peuvent s'écrire
+-- dès qu'il existe un défi entre eux (pour organiser le match). L'admin voit tout (modération).
+create or replace function public.can_message(a text, b text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select a is not null and b is not null and a <> b
+    and exists (select 1 from public.players where id = b and approved and coalesce((data->>'active')::boolean, true))
+    and (
+      coalesce((select is_admin from public.players where id = a), false)
+      or coalesce((select is_admin from public.players where id = b), false)
+      or exists (select 1 from public.challenges c
+                 where (c.data->>'fromId' = a and c.data->>'toId' = b) or (c.data->>'fromId' = b and c.data->>'toId' = a))
+    )
+$$;
+create policy messages_read   on public.messages for select to authenticated
+  using (from_id = (select public.my_player_id()) or to_id = (select public.my_player_id()) or (select public.is_admin()));
+create policy messages_insert on public.messages for insert to authenticated
+  with check (from_id = (select public.my_player_id()) and read_at is null and public.can_message(from_id, to_id));
+create policy messages_update on public.messages for update to authenticated
+  using (to_id = (select public.my_player_id())) with check (to_id = (select public.my_player_id()));
+create policy messages_delete on public.messages for delete to authenticated using ((select public.is_admin()));
+
 -- ---------------------------------------------------------------------
 -- Garde-fous
 -- ---------------------------------------------------------------------
--- Un joueur (non admin) ne peut changer de sa fiche que ses classements suivis et son compte Google.
+-- Un joueur (non admin) ne peut changer de sa fiche que ses classements suivis, son compte Google et ses disponibilités.
 create or replace function tcm_private.players_guard() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -144,8 +178,8 @@ begin
   new.is_admin := old.is_admin;
   new.auth_user_id := old.auth_user_id;
   new.approved := old.approved;
-  new.data := (old.data - 'favRankings' - 'google')
-    || coalesce((select jsonb_object_agg(k, v) from jsonb_each(new.data) as e(k, v) where k in ('favRankings', 'google')), '{}'::jsonb);
+  new.data := (old.data - 'favRankings' - 'google' - 'availability')
+    || coalesce((select jsonb_object_agg(k, v) from jsonb_each(new.data) as e(k, v) where k in ('favRankings', 'google', 'availability')), '{}'::jsonb);
   return new;
 end $$;
 drop trigger if exists players_guard on public.players;
@@ -179,6 +213,16 @@ begin
 end $$;
 drop trigger if exists matches_guard on public.matches;
 create trigger matches_guard before insert or update on public.matches for each row execute function tcm_private.matches_guard();
+
+-- Message : le destinataire peut seulement le marquer « lu ».
+create or replace function tcm_private.messages_guard() returns trigger
+language plpgsql as $$
+begin
+  new.id := old.id; new.from_id := old.from_id; new.to_id := old.to_id; new.body := old.body; new.created_at := old.created_at;
+  return new;
+end $$;
+drop trigger if exists messages_guard on public.messages;
+create trigger messages_guard before update on public.messages for each row execute function tcm_private.messages_guard();
 
 create or replace function tcm_private.touch() returns trigger language plpgsql as $$
 begin new.updated_at := now(); return new; end $$;
@@ -390,11 +434,11 @@ revoke all on all functions in schema tcm_private from public, anon, authenticat
 revoke all on function public.login_search(text), public.setup_needed(), public.setup_admin(text, text, text, text, text),
   public.public_categories(), public.register_player(text, text, text, text, text),
   public.admin_create_player(jsonb, text), public.admin_set_code(text, text), public.admin_approve(text), public.admin_reject(text),
-  public.my_player_id(), public.is_admin() from public;
+  public.my_player_id(), public.is_admin(), public.can_message(text, text) from public;
 grant execute on function public.login_search(text), public.setup_needed(), public.setup_admin(text, text, text, text, text),
   public.public_categories(), public.register_player(text, text, text, text, text) to anon, authenticated;
 grant execute on function public.admin_create_player(jsonb, text), public.admin_set_code(text, text), public.admin_approve(text),
-  public.admin_reject(text), public.my_player_id(), public.is_admin() to authenticated;
+  public.admin_reject(text), public.my_player_id(), public.is_admin(), public.can_message(text, text) to authenticated;
 
 -- ---------------------------------------------------------------------
 -- Temps réel : chaque téléphone est prévenu dès qu'un autre joueur change quelque chose
@@ -402,11 +446,11 @@ grant execute on function public.admin_create_player(jsonb, text), public.admin_
 do $$
 declare t text;
 begin
-  foreach t in array array['players','challenges','matches','notifications','announcements','archives','flash_sessions','config'] loop
+  foreach t in array array['players','challenges','matches','notifications','announcements','archives','flash_sessions','config','messages'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;
   end loop;
 end $$;
 
-select 'Base Tournoi Défi TCM v1.1 prête ✅' as resultat;
+select 'Base Tournoi Défi TCM v1.2 prête ✅' as resultat;

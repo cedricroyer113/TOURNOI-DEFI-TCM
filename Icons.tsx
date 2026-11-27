@@ -108,3 +108,9 @@ export const Ball = ({ size = 28 }: { size?: number }) => (
 export const GoogleG = ({ className = 'mr-1' }: { className?: string }) => (
   <span className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white align-middle font-display text-xs font-bold text-sky-700 ring-1 ring-gray-300 ${className}`}>G</span>
 );
+export const IconChat = (p: P) => (
+  <svg {...base(p)}><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12Z" /><path d="M8.5 11h.01M12 11h.01M15.5 11h.01" /></svg>
+);
+export const IconSend = (p: P) => (
+  <svg {...base(p)}><path d="m4 12 16-8-6 16-2.5-6.5L4 12Z" /></svg>
+);

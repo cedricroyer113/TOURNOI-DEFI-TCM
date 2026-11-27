@@ -5,14 +5,15 @@ import { useUi } from './uiStore';
 import type { NotifType, Tab } from './types';
 import { fmtAgo } from './format';
 import {
-  Ball, IconAlert, IconBell, IconCalendar, IconCheck, IconHome, IconMegaphone, IconRackets, IconTrophy, IconUser, IconWifiOff,
+  Ball, IconAlert, IconBell, IconChat, IconCalendar, IconCheck, IconHome, IconMegaphone, IconRackets, IconTrophy, IconUser, IconWifiOff,
 } from './Icons';
 import { Sheet, cx } from './ui';
 
 export function Header() {
   const { state } = useStore();
-  const { setNotifOpen, go } = useUi();
+  const { setNotifOpen, go, openChat } = useUi();
   const unread = state.notifications.filter((n) => n.userId === state.currentUserId && !n.read).length;
+  const unreadMsg = state.messages.filter((m) => m.toId === state.currentUserId && !m.readAt).length;
   return (
     <header className="sticky top-0 z-30 bg-court-800 pt-[env(safe-area-inset-top)] text-white shadow-md">
       <div className="mx-auto flex h-14 max-w-lg items-center gap-2.5 px-4">
@@ -23,8 +24,20 @@ export function Header() {
           </span>
         </button>
         <button
-          onClick={() => setNotifOpen(true)}
+          onClick={() => { openChat(null); go('messages'); }}
           className="relative ml-auto flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"
+          aria-label={`Messages${unreadMsg ? `, ${unreadMsg} non lus` : ''}`}
+        >
+          <IconChat />
+          {unreadMsg > 0 && (
+            <span className="absolute right-1 top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ball px-1 text-[11px] font-bold text-court-950">
+              {unreadMsg}
+            </span>
+          )}
+        </button>
+        <button
+          onClick={() => setNotifOpen(true)}
+          className="relative flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"
           aria-label={`Notifications${unread ? `, ${unread} non lues` : ''}`}
         >
           <IconBell />

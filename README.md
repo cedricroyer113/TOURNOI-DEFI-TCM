@@ -1,4 +1,4 @@
-# Tournoi Défi TCM · v1.1.0
+# Tournoi Défi TCM · v1.2.0
 
 PWA du tournoi défi du Tennis Club de Montigny-lès-Cormeilles. Les données sont **partagées en temps réel** entre tous les téléphones grâce à Supabase. **Mise en service : voir `REPRISE.md`.**
 
@@ -24,6 +24,8 @@ npm run preview    # sert dist/ sur http://localhost:4173
 - **Inscription :** sur l'écran de connexion, le joueur touche « Je m'inscris » et **choisit son code** à 6 chiffres. L'admin valide l'inscription dans Admin → Joueurs.
 - **Connexion :** le joueur tape son prénom, se choisit dans la liste, puis tape son code. Il peut changer son code dans Profil.
 - **Administrateur :** il gère le tournoi mais ne joue pas. Il n'apparaît ni dans les matchs ni dans les classements.
+- **Disponibilités :** chaque joueur indique ses créneaux dans Profil. Dans Défis, on peut voir qui est dispo aujourd'hui.
+- **Messages (💬) :** on écrit à l'admin, ou à un joueur avec qui on a un défi. L'admin peut lire les conversations (modération).
 - **Participants :** pour chaque tournoi, l'admin peut le réserver à certaines catégories (ex. jeunes) et/ou à un genre (ex. filles), dans Admin → Tournoi.
 - Google (facultatif) : il faut d'abord l'activer (voir `REPRISE.md`).
 
@@ -53,9 +55,9 @@ npm run preview    # sert dist/ sur http://localhost:4173
 
 ## Structure (sans dossiers)
 Tous les fichiers sont à la racine du dépôt :
-- les écrans : `Login`, `Home`, `Ranking`, `Challenges`, `Matches`, `Profile`, `Admin` et `Session` (.tsx) ;
-- les composants : `Chrome`, `MatchCard`, `Challenge`, `Wheel`, `ArchiveView`, `Meta`, `Icons` et `ui` (.tsx) ;
-- la logique : `categories`, `levels`, `fairplay`, `rankingCalc`, `rules`, `tournament`, `code` et `format` (.ts) ;
+- les écrans : `Login`, `Home`, `Ranking`, `Challenges`, `Matches`, `Profile`, `Admin`, `Session` et `Messages` (.tsx) ;
+- les composants : `Chrome`, `MatchCard`, `Challenge`, `Wheel`, `ArchiveView`, `Meta`, `Icons`, `Dispo` et `ui` (.tsx) ;
+- la logique : `categories`, `levels`, `fairplay`, `rankingCalc`, `rules`, `tournament`, `code`, `format` et `dispo` (.ts) ;
 - les données : `store.tsx` (état synchronisé avec Supabase) et `uiStore.tsx` (navigation, toast) ;
 - la connexion : `config.ts` (adresse et clé publique Supabase, Google oui/non) et `supabase.ts` ;
 - la base : `schema.sql`, à coller dans Supabase → SQL Editor.

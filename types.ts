@@ -1,7 +1,7 @@
 // Modèle de données. Chaque élément est stocké dans une table Supabase (colonne « data »).
 
 export type Tab = 'home' | 'ranking' | 'challenges' | 'matches' | 'profile';
-export type Screen = Tab | 'admin' | 'session';
+export type Screen = Tab | 'admin' | 'session' | 'messages';
 export type Sex = 'F' | 'M';
 
 export interface Player {
@@ -29,6 +29,25 @@ export interface Player {
   google?: string;
   /** Inscription faite par le joueur, pas encore validée par l'admin. */
   pending?: boolean;
+  /** Disponibilités habituelles pour jouer. */
+  availability?: Availability;
+}
+
+/** Disponibilités : créneaux de la semaine, ex. « mer-soir », plus une note libre. */
+export interface Availability {
+  slots: string[];
+  note?: string;
+  updatedAt?: string;
+}
+
+/** Message privé entre deux joueurs (ou avec l'admin). */
+export interface Message {
+  id: string;
+  fromId: string;
+  toId: string;
+  body: string;
+  createdAt: string;
+  readAt: string | null;
 }
 
 /** timed = match en 1 h (score à la fin de l'heure) ; tb7 / tb10 = match flash en tie-break. */
@@ -217,6 +236,8 @@ export interface AppState {
   archives: ArchivedSeason[];
   /** Animations flash (séances d'1h30 avec une partie des joueurs). */
   sessions: FlashSession[];
+  /** Messages privés visibles par le joueur connecté (tous pour l'admin). */
+  messages: Message[];
   pushEnabled: boolean;
 }
 

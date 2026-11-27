@@ -19,6 +19,9 @@ interface UiCtx {
   openCompose: (id: string | null) => void;
   notifOpen: boolean;
   setNotifOpen: (o: boolean) => void;
+  /** Conversation ouverte : [moi ou joueur A, joueur B]. */
+  chat: [string, string] | null;
+  openChat: (pair: [string, string] | null) => void;
 }
 
 const Ctx = createContext<UiCtx | null>(null);
@@ -29,9 +32,16 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [playerSheet, openPlayer] = useState<string | null>(null);
   const [compose, openCompose] = useState<string | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [chat, setChat] = useState<[string, string] | null>(null);
 
   const go = useCallback((s: Screen) => {
     setScreen(s);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const openChat = useCallback((pair: [string, string] | null) => {
+    setChat(pair);
+    setScreen('messages');
     window.scrollTo({ top: 0 });
   }, []);
 
@@ -43,7 +53,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Ctx.Provider value={{ screen, go, toast, toasts, playerSheet, openPlayer, compose, openCompose, notifOpen, setNotifOpen }}>
+    <Ctx.Provider value={{ screen, go, toast, toasts, playerSheet, openPlayer, compose, openCompose, notifOpen, setNotifOpen, chat, openChat }}>
       {children}
     </Ctx.Provider>
   );

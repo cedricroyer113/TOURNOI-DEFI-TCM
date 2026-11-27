@@ -3,7 +3,7 @@ import { errMsg, supabase } from './supabase';
 import { allGroups, groupOf, inGroup, inTournament, isPlayable, ordinal, participantsLabel } from './categories';
 import { computeRanking, weekAgo, type RankRow } from './rankingCalc';
 import { winnerOf } from './rules';
-import type { AppState, HandicapPick, RankSnapshotRow, Match, MatchFormat, Notif, NotifType, Player, Score, Settings, Tab } from './types';
+import type { AppState, HandicapPick, RankSnapshotRow, Match, MatchFormat, Notif, NotifType, Player, Score, Settings, Tab, Availability } from './types';
 
 // Données partagées : base Supabase, mise à jour en temps réel sur tous les téléphones.
 const PUSH_KEY = 'tcm-push';
@@ -26,6 +26,7 @@ export type Action =
   | { type: 'LINK_GOOGLE'; email: string }
   | { type: 'UNLINK_GOOGLE' }
   | { type: 'SET_FAVS'; favs: string[] }
+  | { type: 'SET_AVAILABILITY'; availability: Availability }
   | { type: 'START_SESSION'; format: 'tb7' | 'tb10'; playerIds: string[] }
   | { type: 'SESSION_PLAYERS'; playerIds: string[] }
   | { type: 'SESSION_FORMAT'; format: 'tb7' | 'tb10' }
@@ -216,6 +217,8 @@ function reducer(s: AppState, a: Action): AppState {
       return { ...s, matches: s.matches.filter((m) => !(m.id === a.matchId && m.sessionId)) };
     case 'END_SESSION':
       return { ...s, sessions: s.sessions.map((x) => (x.endedAt ? x : { ...x, endedAt: now() })) };
+    case 'SET_AVAILABILITY':
+      return { ...s, players: s.players.map((p) => (p.id === me ? { ...p, availability: { ...a.availability, updatedAt: now() } } : p)) };
     case 'SET_FAVS':
       return { ...s, players: s.players.map((p) => (p.id === me ? { ...p, favRankings: a.favs } : p)) };
     case 'LOGOUT':
@@ -289,7 +292,7 @@ const NEWEST_FIRST: CollKey[] = ['challenges', 'notifications', 'announcements',
 
 const EMPTY: AppState = {
   version: 13, currentUserId: '', loggedIn: false, players: [], categories: [], challenges: [], matches: [], notifications: [],
-  announcements: [], settings: { handicaps: [] } as unknown as Settings, archives: [], sessions: [], pushEnabled: false,
+  announcements: [], settings: { handicaps: [] } as unknown as Settings, archives: [], sessions: [], messages: [], pushEnabled: false,
 };
 
 type Row = { id: string; data: Record<string, unknown> };
@@ -316,11 +319,12 @@ async function fetchAll(authId: string): Promise<AppState | null | 'pending'> {
   const mine = rows.find((r) => r.auth_user_id === authId);
   if (!mine) return null;
   if (!mine.approved) return 'pending';
-  const [cf, ...rest] = await Promise.all([
+  const [cf, msg, ...rest] = await Promise.all([
     supabase.from('config').select('*').eq('id', 1).single(),
+    supabase.from('messages').select('*').order('created_at', { ascending: false }).limit(1500),
     ...COLLECTIONS.map(([, t]) => q(t)),
   ]);
-  for (const r of [cf, ...rest]) if (r.error) throw r.error;
+  for (const r of [cf, msg, ...rest]) if (r.error) throw r.error;
   const st: AppState = {
     ...EMPTY,
     loggedIn: true,
@@ -329,6 +333,9 @@ async function fetchAll(authId: string): Promise<AppState | null | 'pending'> {
     settings: cf.data!.settings as Settings,
     categories: cf.data!.categories as string[],
     pushEnabled: readPush(),
+    messages: (msg.data as { id: string; from_id: string; to_id: string; body: string; created_at: string; read_at: string | null }[])
+      .map((m) => ({ id: m.id, fromId: m.from_id, toId: m.to_id, body: m.body, createdAt: m.created_at, readAt: m.read_at }))
+      .reverse(),
   };
   COLLECTIONS.forEach(([k], i) => {
     const list = (rest[i].data as Row[]).map((r) => ({ ...r.data, id: r.id }));
@@ -395,6 +402,10 @@ interface Ctx {
   clearSyncError: () => void;
   /** Recharge tout depuis la base. */
   refresh: () => void;
+  /** Messagerie. */
+  sendMessage: (toId: string, body: string) => Promise<string | null>;
+  markRead: (otherId: string) => void;
+  deleteMessage: (id: string) => Promise<void>;
 }
 
 const StoreCtx = createContext<Ctx | null>(null);
@@ -526,6 +537,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
   }, [scheduleRefetch]);
 
+  // --- Messagerie (envoyée directement à la base, en dehors du reducer) ---
+  const sendMessage = useCallback(async (toId: string, body: string) => {
+    const me = stateRef.current.currentUserId;
+    const text = body.trim();
+    if (!text) return 'Message vide';
+    const { error } = await supabase.from('messages').insert({ from_id: me, to_id: toId, body: text });
+    if (error) return /row-level|policy/i.test(error.message) ? 'Tu ne peux pas écrire à ce joueur pour l’instant (il faut un défi entre vous).' : errMsg(error);
+    const msg = { id: `tmp${Date.now()}`, fromId: me, toId, body: text, createdAt: new Date().toISOString(), readAt: null };
+    const next = { ...stateRef.current, messages: [...stateRef.current.messages, msg] };
+    apply(next);
+    syncedRef.current = { ...syncedRef.current, messages: next.messages };
+    scheduleRefetch();
+    return null;
+  }, [scheduleRefetch]);
+
+  const markRead = useCallback((otherId: string) => {
+    const me = stateRef.current.currentUserId;
+    if (!stateRef.current.messages.some((m) => m.toId === me && m.fromId === otherId && !m.readAt)) return;
+    const at = new Date().toISOString();
+    const messages = stateRef.current.messages.map((m) => (m.toId === me && m.fromId === otherId && !m.readAt ? { ...m, readAt: at } : m));
+    apply({ ...stateRef.current, messages });
+    syncedRef.current = { ...syncedRef.current, messages };
+    // Une requête Supabase ne part que quand on attend sa réponse (then).
+    supabase.from('messages').update({ read_at: at }).eq('to_id', me).eq('from_id', otherId).then(({ error }) => { if (error) scheduleRefetch(); });
+  }, [scheduleRefetch]);
+
+  const deleteMessage = useCallback(async (id: string) => {
+    const { error } = await supabase.from('messages').delete().eq('id', id);
+    if (error) { setSyncError(errMsg(error)); return; }
+    const messages = stateRef.current.messages.filter((m) => m.id !== id);
+    apply({ ...stateRef.current, messages });
+    syncedRef.current = { ...syncedRef.current, messages };
+  }, []);
+
   const value = useMemo<Ctx>(() => {
     const { players, matches, settings, categories } = state;
     const ready = status === 'ready';
@@ -552,8 +597,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       syncError,
       clearSyncError: () => setSyncError(null),
       refresh: () => void refetch(),
+      sendMessage,
+      markRead,
+      deleteMessage,
     };
-  }, [state, status, authMessage, syncError, dispatch, refetch]);
+  }, [state, status, authMessage, syncError, dispatch, refetch, sendMessage, markRead, deleteMessage]);
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
 }
 

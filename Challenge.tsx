@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useStore } from './store';
+import { commonSlots, slotLabel, slotsOf } from './dispo';
+import { DispoGrid } from './Dispo';
+import { canMessage } from './Messages';
 import { useUi } from './uiStore';
 import type { Challenge, HandicapPick, MatchFormat } from './types';
 import { FORMAT_DESC, FORMAT_LABEL, fmtAgo, fmtScore, fmtShort, fullName } from './format';
 import { groupOf, ordinal } from './categories';
 import { fairPlay } from './fairplay';
 import { challengeBlocker } from './rules';
-import { IconBolt, IconRackets, IconStar } from './Icons';
+import { IconBolt, IconRackets, IconStar, IconChat } from './Icons';
 import { Wheel } from './Wheel';
 import { DemoButton, MatchMeta } from './Meta';
 import { Avatar, Badge, Button, Card, Sheet, challengeLabel, cx, inputCls } from './ui';
@@ -18,7 +21,7 @@ export function useBlocker() {
 
 export function PlayerSheet() {
   const { state, rankOf, player } = useStore();
-  const { playerSheet, openPlayer, openCompose } = useUi();
+  const { playerSheet, openPlayer, openCompose, openChat } = useUi();
   const blocker = useBlocker();
   const p = playerSheet ? player(playerSheet) : undefined;
   const group = p ? groupOf(p) : '';
@@ -90,12 +93,39 @@ export function PlayerSheet() {
               </ul>
             </div>
           )}
+          {!p.isAdmin && (
+            <div className="mt-4">
+              <p className="mb-1 text-xs font-semibold uppercase text-ink-mute">Disponibilités</p>
+              {slotsOf(p).length ? (
+                <>
+                  <DispoGrid slots={slotsOf(p)} highlight={p.id !== me ? commonSlots(p, player(me)) : []} />
+                  {p.availability?.note && <p className="mt-1 text-sm italic text-ink-soft">« {p.availability.note} »</p>}
+                  {p.id !== me && (
+                    <p className="mt-1 text-sm text-ink-soft">
+                      {commonSlots(p, player(me)).length
+                        ? <>En commun avec toi (en jaune) : <b className="text-ink">{commonSlots(p, player(me)).map(slotLabel).join(', ')}</b></>
+                        : 'Aucun créneau en commun avec toi pour l’instant.'}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-ink-mute">{p.firstName} n’a pas encore indiqué ses disponibilités.</p>
+              )}
+            </div>
+          )}
           {p.id !== me && (
-            <div className="mt-5">
-              <Button full variant="ball" disabled={!!reason} onClick={() => { openPlayer(null); openCompose(p.id); }}>
-                <IconRackets size={20} /> Lancer un défi
-              </Button>
-              {reason && <p className="mt-2 text-center text-sm font-semibold text-ink-mute">{reason}</p>}
+            <div className="mt-5 space-y-2">
+              {!p.isAdmin && (
+                <Button full variant="ball" disabled={!!reason} onClick={() => { openPlayer(null); openCompose(p.id); }}>
+                  <IconRackets size={20} /> Lancer un défi
+                </Button>
+              )}
+              {reason && !p.isAdmin && <p className="text-center text-sm font-semibold text-ink-mute">{reason}</p>}
+              {canMessage(state, me, p.id) && (
+                <Button full variant="secondary" onClick={() => { openPlayer(null); openChat([me, p.id]); }}>
+                  <IconChat size={20} /> Envoyer un message
+                </Button>
+              )}
             </div>
           )}
         </div>

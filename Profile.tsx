@@ -8,7 +8,9 @@ import { favsOf, generalsOf, groupOf, ordinal } from './categories';
 import { rankHistory } from './rankingCalc';
 import { GoogleG, IconBell, IconChevron, IconShield } from './Icons';
 import { CODE_LENGTH, codeError } from './code';
-import { Avatar, Badge, Button, Card, ConfirmButton, Empty, Field, SectionTitle, Sheet, cx } from './ui';
+import { sortSlots } from './dispo';
+import { DispoGrid } from './Dispo';
+import { Avatar, Badge, Button, Card, ConfirmButton, Empty, Field, SectionTitle, Sheet, cx, inputCls } from './ui';
 
 function RankChart({ points, total }: { points: { date: string; position: number }[]; total: number }) {
   if (points.length < 2) return <Empty>Joue au moins 2 matchs pour voir ta courbe.</Empty>;
@@ -179,6 +181,13 @@ export function Profile() {
         </>
       )}
 
+      {!me.isAdmin && (
+        <>
+          <SectionTitle>Mes disponibilités</SectionTitle>
+          <MyDispo />
+        </>
+      )}
+
       <SectionTitle>Mes classements suivis</SectionTitle>
       <FavRankings />
 
@@ -210,7 +219,7 @@ export function Profile() {
         </label>
       </Card>
 
-      <p className="mt-6 text-center text-xs text-ink-mute">Tournoi Défi TCM · v1.1.0</p>
+      <p className="mt-6 text-center text-xs text-ink-mute">Tournoi Défi TCM · v1.2.0</p>
     </div>
   );
 }
@@ -305,6 +314,40 @@ function ChangeCode({ onDone }: { onDone: () => void }) {
       <Button type="submit" full disabled={busy || current.length < CODE_LENGTH || next.length < CODE_LENGTH}>{busy ? 'Enregistrement…' : 'Enregistrer'}</Button>
       <p className="mt-2 text-center text-xs text-ink-mute">Évite les codes trop simples comme 111111 ou 123456.</p>
     </form>
+  );
+}
+
+/** Disponibilités du joueur : les autres voient quand il peut jouer. */
+function MyDispo() {
+  const { me, dispatch } = useStore();
+  const { toast } = useUi();
+  const [slots, setSlots] = useState<string[]>(me.availability?.slots ?? []);
+  const [note, setNote] = useState(me.availability?.note ?? '');
+  const saved = JSON.stringify([sortSlots(me.availability?.slots ?? []), me.availability?.note ?? '']);
+  const changed = JSON.stringify([sortSlots(slots), note.trim()]) !== saved;
+  const toggle = (k: string) => setSlots((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
+  return (
+    <Card>
+      <p className="mb-2 text-sm text-ink-soft">Touche les cases où tu peux jouer d’habitude. Les autres joueurs le voient pour savoir quand te défier.</p>
+      <DispoGrid slots={slots} onToggle={toggle} />
+      <label className="mt-3 block">
+        <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-mute">Précision (facultatif)</span>
+        <input id="dispo-note" maxLength={80} className={inputCls} placeholder="Ex. : pas le 2e week-end, dispo dès 17 h…" value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <div className="mt-3 flex gap-2">
+        <Button variant="ghost" className="flex-1" disabled={!slots.length} onClick={() => setSlots([])}>Tout effacer</Button>
+        <Button
+          className="flex-[2]"
+          disabled={!changed}
+          onClick={() => {
+            dispatch({ type: 'SET_AVAILABILITY', availability: { slots: sortSlots(slots), note: note.trim() || undefined } });
+            toast('Disponibilités enregistrées');
+          }}
+        >
+          Enregistrer mes dispos
+        </Button>
+      </div>
+    </Card>
   );
 }
 

@@ -10,10 +10,11 @@ import { Matches } from './Matches';
 import { Profile } from './Profile';
 import { Ranking } from './Ranking';
 import { Session } from './Session';
+import { Messages } from './Messages';
 import { StoreProvider, useStore } from './store';
 import { UiProvider, useUi } from './uiStore';
 
-const VIEWS = { home: Home, ranking: Ranking, challenges: Challenges, matches: Matches, profile: Profile, admin: Admin, session: Session };
+const VIEWS = { home: Home, ranking: Ranking, challenges: Challenges, matches: Matches, profile: Profile, admin: Admin, session: Session, messages: Messages };
 
 function Shell() {
   const { screen } = useUi();

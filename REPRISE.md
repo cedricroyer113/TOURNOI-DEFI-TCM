@@ -1,6 +1,6 @@
 # Fichier de reprise — Tournoi Défi TCM
 
-**État au 27/11/2026 : v1.1.0, vraie application branchée sur Supabase** (projet `tywkhnlltdbhwtqokuzg`). Version « sans dossiers » : tous les fichiers sont à la racine.
+**État au 27/11/2026 : v1.2.0, vraie application branchée sur Supabase** (projet `tywkhnlltdbhwtqokuzg`). Version « sans dossiers » : tous les fichiers sont à la racine.
 
 ## Mise en service
 1. Dans Supabase, ouvre **SQL Editor → New query**, colle tout `schema.sql`, puis clique sur **Run**. Le message « Base Tournoi Défi TCM prête ✅ » doit s'afficher.
@@ -26,6 +26,8 @@
   - `admin_approve` / `admin_reject` ;
   - `admin_create_player` (code choisi) ;
   - `admin_set_code`.
+- Table `messages` (from_id, to_id, body, read_at). La fonction `can_message` réserve l'écriture à l'admin, ou à deux joueurs ayant un défi entre eux. L'admin lit tout. Le destinataire peut seulement marquer un message « lu ».
+- Disponibilités : `players.data.availability` (créneaux `jour-moment`). Le joueur peut les modifier (`players_guard`).
 - Colonne `players.approved` : false tant que l'admin n'a pas validé. Un joueur en attente ne voit que sa propre fiche.
 - L'admin ne joue pas : `isPlayable()` exclut les admins et les joueurs en attente.
 - Garde-fous SQL : `players_guard` et `matches_guard`.

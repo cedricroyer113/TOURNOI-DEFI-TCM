@@ -1,5 +1,18 @@
 # Historique des versions
 
+## v1.2.0 — 27/11/2026
+- **L'admin n'apparaît plus du tout dans la liste des joueurs à défier.** Le message de démo « 🧪 » oublié dans Défis → Envoyés est retiré.
+- **Disponibilités :**
+  - dans Profil → Mes disponibilités, chaque joueur touche ses créneaux habituels (7 jours × matin / après-midi / soir) et peut ajouter une précision ;
+  - dans Défis → Lancer, le bouton « Voir qui est dispo aujourd'hui » filtre la liste, et chaque joueur affiche « 🟢 Dispo aujourd'hui : soir » ou les créneaux communs ;
+  - la fiche d'un joueur montre sa grille, avec les créneaux communs en jaune.
+- **Messagerie :**
+  - icône 💬 en haut, avec le nombre de messages non lus ;
+  - conversations privées, avec « lu » quand le message a été lu ;
+  - bouton « Envoyer un message » sur la fiche d'un joueur ;
+  - sécurité (adultes et mineurs dans le même club) : on peut toujours écrire à l'admin, mais entre joueurs, il faut un défi entre eux. L'admin peut lire toutes les conversations (section Modération) et supprimer un message. Les joueurs en sont informés dans chaque conversation.
+- Base : `schema.sql` v1.2 (table `messages`, disponibilités autorisées dans la fiche joueur). Il se relance par-dessus la v1.0 ou la v1.1.
+
 ## v1.1.0 — 27/11/2026
 - **Inscription par le joueur lui-même :**
   - sur l'écran de connexion, « Je m'inscris » demande le prénom, le nom, le genre et la catégorie ;
