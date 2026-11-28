@@ -386,6 +386,34 @@ function PendingList() {
   );
 }
 
+/** Remise à zéro complète du tournoi en cours (sans sauvegarde). */
+function ResetTournament() {
+  const { state, dispatch } = useStore();
+  const { toast } = useUi();
+  const nm = state.matches.length;
+  const nc = state.challenges.length;
+  return (
+    <Card>
+      <p className="text-sm text-ink-soft">
+        Efface <b>tous les matchs</b> (1 h et animations), <b>tous les défis</b> et les séances d’animation : <b>tous les classements repartent de 0</b>. Les joueurs, leurs codes, les réglages, les messages et les tournois sauvegardés sont conservés.
+      </p>
+      <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+        ⚠️ Rien n’est sauvegardé. Pour garder les classements finaux, utilise plutôt « Créer un nouveau tournoi » plus bas.
+      </p>
+      <ConfirmButton
+        full
+        variant="danger"
+        className="mt-3"
+        disabled={!nm && !nc && !state.sessions.length}
+        confirmLabel={`Confirmer : effacer ${nm} match${nm > 1 ? 's' : ''} et ${nc} défi${nc > 1 ? 's' : ''}`}
+        onConfirm={() => { dispatch({ type: 'RESET_TOURNAMENT' }); toast('Tournoi remis à zéro : tous les classements repartent de 0', 'info'); }}
+      >
+        Remettre le tournoi à zéro
+      </ConfirmButton>
+    </Card>
+  );
+}
+
 /** Remise à zéro des matchs (et donc des points) des animations flash. */
 function ResetFlash() {
   const { state, dispatch } = useStore();
@@ -879,6 +907,9 @@ function Season() {
         </div>
         <p className="text-xs text-ink-mute">En dehors de ces dates, les joueurs ne peuvent pas lancer de défi.</p>
       </Card>
+
+      <SectionTitle>Remise à zéro du tournoi</SectionTitle>
+      <ResetTournament />
 
       <SectionTitle>Animations flash : remise à zéro</SectionTitle>
       <ResetFlash />

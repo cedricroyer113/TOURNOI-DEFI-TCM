@@ -1,5 +1,13 @@
 # Historique des versions
 
+## v1.5.1 — 28/11/2026
+- **Remise à zéro du tournoi** (Admin → Tournoi) :
+  - efface tous les matchs (1 h et animations), tous les défis, les séances d'animation et les annonces « je cherche un match » ;
+  - tous les classements repartent de 0 ;
+  - les joueurs, leurs codes, les réglages, les messages et les tournois sauvegardés sont conservés ;
+  - il faut confirmer en 2 appuis. Rien n'est sauvegardé : pour garder les classements finaux, utilise plutôt « Créer un nouveau tournoi ».
+- Pas de changement de la base Supabase par rapport à la v1.5.
+
 ## v1.5.0 — 28/11/2026
 - **Connexion :**
   - on retrouve un joueur en tapant prénom et/ou nom, dans n'importe quel ordre, sans tenir compte des accents ni des tirets ;

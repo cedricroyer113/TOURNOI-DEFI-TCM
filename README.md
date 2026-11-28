@@ -1,4 +1,4 @@
-# Tournoi Défi TCM · v1.5.0
+# Tournoi Défi TCM · v1.5.1
 
 PWA du tournoi défi du Tennis Club de Montigny-lès-Cormeilles. Les données sont **partagées en temps réel** entre tous les téléphones grâce à Supabase. **Mise en service : voir `REPRISE.md`.**
 

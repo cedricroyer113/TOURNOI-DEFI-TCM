@@ -1,6 +1,6 @@
 # Fichier de reprise — Tournoi Défi TCM
 
-**État au 28/11/2026 : v1.5.0, vraie application branchée sur Supabase** (projet `tywkhnlltdbhwtqokuzg`). Version « sans dossiers » : tous les fichiers sont à la racine.
+**État au 28/11/2026 : v1.5.1, vraie application branchée sur Supabase** (projet `tywkhnlltdbhwtqokuzg`). Version « sans dossiers » : tous les fichiers sont à la racine.
 
 ## Mise en service
 1. Dans Supabase, ouvre **SQL Editor → New query**, colle tout `schema.sql`, puis clique sur **Run**. Le message « Base Tournoi Défi TCM prête ✅ » doit s'afficher.

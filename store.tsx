@@ -41,6 +41,7 @@ export type Action =
   | { type: 'CANCEL_ANIMATION'; id: string }
   | { type: 'SET_RSVP'; id: string; answer: 'yes' | 'no' }
   | { type: 'RESET_FLASH' }
+  | { type: 'RESET_TOURNAMENT' }
   | { type: 'SET_CATEGORIES'; categories: string[] }
   | { type: 'ANNOUNCE'; title: string; body: string; important: boolean }
   | { type: 'NEW_TOURNAMENT'; name: string; start: string; end: string }
@@ -265,6 +266,16 @@ function reducer(s: AppState, a: Action): AppState {
     }
     case 'SET_RSVP':
       return { ...s, players: s.players.map((p) => (p.id === me ? { ...p, rsvp: { ...(p.rsvp ?? {}), [a.id]: a.answer } } : p)) };
+    case 'RESET_TOURNAMENT':
+      // Remise à zéro du tournoi en cours, SANS sauvegarde : tous les matchs, défis et séances sont supprimés,
+      // les classements repartent de 0. Joueurs, réglages et tournois sauvegardés sont conservés.
+      return {
+        ...s,
+        matches: [],
+        challenges: [],
+        sessions: [],
+        players: s.players.map((p) => (p.lookingFor?.length ? { ...p, lookingFor: [] } : p)),
+      };
     case 'RESET_FLASH':
       // Remise à zéro : on supprime tous les matchs saisis en animation flash (et leurs points) et l'historique des séances.
       return { ...s, matches: s.matches.filter((m) => !m.sessionId), sessions: [] };
