@@ -5,11 +5,11 @@ import { DispoList } from './Dispo';
 import { canMessage } from './Messages';
 import { useUi } from './uiStore';
 import type { Challenge, HandicapPick, MatchFormat } from './types';
-import { FORMAT_DESC, FORMAT_LABEL, fmtAgo, fmtScore, fmtShort, fullName } from './format';
+import { fmtAgo, fmtScore, fmtShort, fullName } from './format';
 import { groupOf, ordinal } from './categories';
 import { fairPlay } from './fairplay';
-import { challengeBlocker } from './rules';
-import { IconBolt, IconRackets, IconStar, IconChat } from './Icons';
+import { challengeBlocker, strongerOf } from './rules';
+import { IconBolt, IconClock, IconRackets, IconStar, IconChat } from './Icons';
 import { Wheel } from './Wheel';
 import { DemoButton, MatchMeta } from './Meta';
 import { Avatar, Badge, Button, Card, Sheet, challengeLabel, cx, inputCls } from './ui';
@@ -122,7 +122,7 @@ export function PlayerSheet() {
               )}
               {reason && !p.isAdmin && <p className="text-center text-sm font-semibold text-ink-mute">{reason}</p>}
               {canMessage(state, me, p.id) && (
-                <Button full variant="secondary" onClick={() => { openPlayer(null); openChat([me, p.id]); }}>
+                <Button full variant="secondary" onClick={() => { openPlayer(null); openChat(`dm:${p.id}`); }}>
                   <IconChat size={20} /> Envoyer un message
                 </Button>
               )}
@@ -159,7 +159,8 @@ export function ChallengeComposer() {
 
   const group = groupOf(opp);
   const pos = rankOf(group).find((r) => r.playerId === opp.id)?.position;
-  const allowedKinds: string[] = format === 'timed' ? ['jeu', 'score'] : ['flash'];
+  // Les défis se jouent toujours en match d'1 h (les tie-breaks flash sont réservés aux animations).
+  const allowedKinds: string[] = ['jeu', 'score'];
   const allowed = s.handicaps.filter((h) => allowedKinds.includes(h.kind));
   const handicaps = picks.filter((x) => allowed.some((h) => h.id === x.id));
   const sim = { playerA: me, playerB: opp.id, handicaps };
@@ -168,13 +169,18 @@ export function ChallengeComposer() {
   const reason = blocker(opp.id);
 
   const kindOf = (id: string) => s.handicaps.find((x) => x.id === id)?.kind ?? 'jeu';
+  // Défis de jeu et de score : toujours pour le plus fort des deux.
+  const strong = strongerOf(state, me, opp.id);
+  const strongName = strong ? (strong.id === me ? 'toi' : opp.firstName) : null;
   // Un seul défi de score par match (-15/15 et 0/30 ne se cumulent pas).
   const toggle = (id: string) =>
     setPicks((cur) => {
       const inFormat = cur.filter((x) => allowed.some((h) => h.id === x.id));
       if (inFormat.some((x) => x.id === id)) return inFormat.filter((x) => x.id !== id);
       const base = kindOf(id) === 'score' ? inFormat.filter((x) => kindOf(x.id) !== 'score') : inFormat;
-      return base.length >= s.maxHandicaps ? inFormat : [...base, { id, by: me }];
+      const k = kindOf(id);
+      const by = (k === 'jeu' || k === 'score') && strong ? strong.id : me;
+      return base.length >= s.maxHandicaps ? inFormat : [...base, { id, by }];
     });
   const setBy = (id: string, by: string) => setPicks((cur) => cur.map((x) => (x.id === id ? { ...x, by } : x)));
 
@@ -188,23 +194,12 @@ export function ChallengeComposer() {
         </div>
       </div>
 
-      <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-ink-mute">Format du match</p>
-      <div className="space-y-2" role="radiogroup" aria-label="Format du match">
-        {(['timed', 'tb7', 'tb10'] as MatchFormat[]).map((f) => (
-          <button
-            key={f}
-            role="radio"
-            aria-checked={format === f}
-            onClick={() => { setFormat(f); setShowWheel(false); }}
-            className={cx('flex w-full items-start gap-3 rounded-2xl bg-white p-3 text-left shadow-card ring-2', format === f ? 'ring-court-600' : 'ring-transparent')}
-          >
-            <span className={cx('mt-0.5 h-5 w-5 shrink-0 rounded-full border-2', format === f ? 'border-court-600 bg-court-600 shadow-[inset_0_0_0_3px_white]' : 'border-gray-300')} />
-            <span>
-              <span className="block font-semibold">{FORMAT_LABEL[f]}</span>
-              <span className="block text-sm text-ink-mute">{FORMAT_DESC[f]}</span>
-            </span>
-          </button>
-        ))}
+      <div className="mt-5 flex items-start gap-3 rounded-2xl bg-white p-3 shadow-card">
+        <IconClock size={20} className="mt-0.5 shrink-0 text-court-600" />
+        <span>
+          <span className="block font-semibold">Match d’1 h</span>
+          <span className="block text-sm text-ink-mute">Le score à la fin de l’heure compte. En cas d’égalité, un point décisif.</span>
+        </span>
       </div>
 
       {allowed.length > 0 && (
@@ -214,7 +209,7 @@ export function ChallengeComposer() {
           </p>
           <p className="mb-2 text-sm text-ink-mute">
             {format === 'timed'
-              ? `Celui qui relève un défi gagne ${s.fpHandicap} pt fair-play par défi (fair-play plafonné à ${s.fpMaxPerMatch} pts par match).`
+              ? `Les défis de jeu et de score sont toujours relevés par le joueur le plus fort${strongName ? ` : ici, ${strongName} (${strong!.why})` : ''}. Chaque défi rapporte ${s.fpHandicap} pt fair-play (plafond ${s.fpMaxPerMatch} pts par match).`
               : 'Pour pimenter le match flash. Ces défis ne rapportent pas de points fair-play.'}
           </p>
 
@@ -256,7 +251,10 @@ export function ChallengeComposer() {
                           <input type="checkbox" id={`hc-${hc.id}`} className="h-5 w-5 accent-court-600" checked={!!pick} disabled={full} onChange={() => toggle(hc.id)} />
                           <span className="flex-1 text-sm font-semibold">{hc.label}</span>
                         </label>
-                        {pick && (
+                        {pick && strong && kind !== 'flash' && (
+                          <p className="mt-2 pl-8 text-sm text-ink-mute">Relevé par <b className="text-ink">{strong.id === me ? 'toi' : opp.firstName}</b>, le plus fort ({strong.why})</p>
+                        )}
+                        {pick && !(strong && kind !== 'flash') && (
                           <div className="mt-2 flex items-center gap-2 pl-8 text-sm">
                             <span className="text-ink-mute">Relevé par</span>
                             {[me, opp.id].map((id) => (
@@ -291,7 +289,7 @@ export function ChallengeComposer() {
             );
           })}
         </div>
-        <p className="mt-2 text-xs text-court-200">En plus de {s.pointsWin} pts pour une victoire ou {s.pointsLoss} pt pour une défaite.</p>
+        <p className="mt-2 text-xs text-court-200">En plus de {s.pointsWin} pts pour une victoire ou {s.pointsLoss} pt pour une défaite{s.closeLoss ? ` (${s.closeLossPoints ?? 2} pts si tu perds avec ${s.closeLossGap ?? 2} jeux d’écart ou moins)` : ''}.</p>
       </div>
 
       <input id="challenge-msg" className={cx(inputCls, 'mt-4')} placeholder="Petit message (facultatif)" maxLength={80} value={msg} onChange={(e) => setMsg(e.target.value)} />

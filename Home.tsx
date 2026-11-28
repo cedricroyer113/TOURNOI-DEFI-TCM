@@ -1,6 +1,8 @@
 import { useStore } from './store';
 import { useUi } from './uiStore';
 import { LookingList } from './Looking';
+import { AnimationsHome } from './Animations';
+import { AgendaList } from './Matches';
 import { PushBanner } from './Chrome';
 import { fmtAgo, fmtScore, fullName } from './format';
 import { favsOf, generalsOf, groupOf, inTournament, ordinal, participantsLabel } from './categories';
@@ -142,6 +144,7 @@ export function Home() {
       )}
       <HeroCard />
       <PushBanner />
+      <AnimationsHome />
       {!me.isAdmin && !inTournament(me, state.settings) && (
         <p className="mt-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
           <b>Ce tournoi est réservé : {participantsLabel(state.settings, state.categories)}.</b> Tu ne joues pas celui-ci, mais tu peux suivre les classements. Rendez-vous au prochain tournoi !
@@ -180,6 +183,9 @@ export function Home() {
           </div>
         </div>
       ))}
+
+      <SectionTitle action={<button onClick={() => go('matches')} className="text-sm font-semibold text-court-700">Agenda complet</button>}>📅 Agenda du club</SectionTitle>
+      <AgendaList matches={state.matches} max={4} />
 
       <div className="mt-4"><LookingList compact /></div>
 

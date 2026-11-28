@@ -1,7 +1,8 @@
-import type { AppState, Match, MatchFormat, Score } from './types';
+import type { AppState, Match, MatchFormat, Score, Settings } from './types';
 import { inTournament, isPlayable, participantsLabel } from './categories';
 import { fmtDayShort, tournamentStatus } from './tournament';
-import type { RankRow } from './rankingCalc';
+import { computeRanking, type RankRow } from './rankingCalc';
+import { levelRank } from './levels';
 
 const OPEN_CHALLENGE = ['pending', 'accepted', 'scheduled'];
 const OPEN_MATCH = ['to_schedule', 'scheduled', 'result_pending', 'disputed'];
@@ -70,7 +71,7 @@ export const tbTarget = (f: MatchFormat) => (f === 'tb7' ? 7 : 10);
 export function scoreError(format: MatchFormat, s: Score): string | null {
   if (format === 'timed') {
     if (s.a + s.b === 0) return 'Saisis le nombre de jeux gagnés';
-    if (s.a === s.b) return 'Égalité : jouez un point décisif et ajoute ce jeu au gagnant';
+    if (s.a === s.b) return 'Égalité : jouez un point décisif, puis indique qui l’a gagné';
     return null;
   }
   const n = tbTarget(format);
@@ -89,3 +90,52 @@ export const isOverdue = (m: Match, hours: number) =>
   m.status === 'result_pending' && !!m.enteredAt && Date.now() - new Date(m.enteredAt).getTime() > hours * 3600000;
 
 export const confirmDeadline = (m: Match, hours: number) => new Date(new Date(m.enteredAt ?? Date.now()).getTime() + hours * 3600000).toISOString();
+
+/**
+ * Qui est le plus fort des deux joueurs ? (v1.5 : les défis de jeu et de score sont pour lui seul)
+ * 1) niveau FFT, s'il est renseigné pour les deux et différent ;
+ * 2) sinon, le plus de points au classement général du tournoi ;
+ * 3) sinon, la catégorie d'âge la plus âgée.
+ * Renvoie null si on ne peut pas les départager (les joueurs choisissent alors eux-mêmes).
+ */
+export function strongerOf(state: AppState, a: string, b: string): { id: string; why: string } | null {
+  const pa = state.players.find((p) => p.id === a);
+  const pb = state.players.find((p) => p.id === b);
+  if (!pa || !pb) return null;
+  const la = levelRank(pa.level);
+  const lb = levelRank(pb.level);
+  if (la >= 0 && lb >= 0 && la !== lb) {
+    const w = la > lb ? pa : pb;
+    return { id: w.id, why: `niveau ${w.level} contre ${(w === pa ? pb : pa).level}` };
+  }
+  const rk = computeRanking(state.players, state.matches, state.settings, state.categories);
+  const pts = (id: string) => rk.find((r) => r.playerId === id)?.points ?? 0;
+  if (pts(a) !== pts(b)) {
+    const w = pts(a) > pts(b) ? pa : pb;
+    return { id: w.id, why: `mieux classé (${pts(w.id)} pts contre ${pts(w === pa ? b : a)})` };
+  }
+  const ca = state.categories.indexOf(pa.category);
+  const cb = state.categories.indexOf(pb.category);
+  if (ca >= 0 && cb >= 0 && ca !== cb) {
+    const w = ca > cb ? pa : pb;
+    return { id: w.id, why: `catégorie ${w.category}` };
+  }
+  return null;
+}
+
+/** Applique la règle : chaque défi de jeu ou de score est relevé par le plus fort. */
+export function assignHandicaps<T extends { id: string; by: string }>(state: AppState, a: string, b: string, picks: T[]): T[] {
+  const s = strongerOf(state, a, b);
+  if (!s) return picks;
+  return picks.map((x) => {
+    const kind = state.settings.handicaps.find((h) => h.id === x.id)?.kind;
+    return kind === 'jeu' || kind === 'score' ? { ...x, by: s.id } : x;
+  });
+}
+
+/** Défaite serrée (option du tournoi) : le perdant d'un match d'1 h avec peu d'écart marque plus de points. */
+export function isCloseLoss(m: Pick<Match, 'format' | 'score'>, s: Pick<Settings, 'closeLoss' | 'closeLossGap'>): boolean {
+  if (!s.closeLoss || m.format !== 'timed' || !m.score) return false;
+  return Math.abs(m.score.a - m.score.b) <= (s.closeLossGap ?? 2);
+}
+export const lossPoints = (m: Pick<Match, 'format' | 'score'>, s: Settings) => (isCloseLoss(m, s) ? s.closeLossPoints ?? 2 : s.pointsLoss);

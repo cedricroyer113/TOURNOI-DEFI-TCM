@@ -19,9 +19,9 @@ interface UiCtx {
   openCompose: (id: string | null) => void;
   notifOpen: boolean;
   setNotifOpen: (o: boolean) => void;
-  /** Conversation ouverte : [moi ou joueur A, joueur B]. */
-  chat: [string, string] | null;
-  openChat: (pair: [string, string] | null) => void;
+  /** Conversation ouverte : « dm:<joueur> », « pair:<A>|<B> » (modération) ou « ch:<salon> ». */
+  chat: string | null;
+  openChat: (key: string | null) => void;
 }
 
 const Ctx = createContext<UiCtx | null>(null);
@@ -31,7 +31,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const initial = (() => {
     const q = new URLSearchParams(window.location.search);
     const go = q.get('go') as Screen | null;
-    const chat = q.get('chat');
+    const chat = q.get('chat') ? `dm:${q.get('chat')}` : q.get('channel') ? `ch:${q.get('channel')}` : null;
     if (go) window.history.replaceState(null, '', window.location.pathname);
     return { go, chat };
   })();
@@ -40,15 +40,15 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [playerSheet, openPlayer] = useState<string | null>(null);
   const [compose, openCompose] = useState<string | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [chat, setChat] = useState<[string, string] | null>(() => (initial.chat ? ['', initial.chat] : null));
+  const [chat, setChat] = useState<string | null>(() => initial.chat);
 
   const go = useCallback((s: Screen) => {
     setScreen(s);
     window.scrollTo({ top: 0 });
   }, []);
 
-  const openChat = useCallback((pair: [string, string] | null) => {
-    setChat(pair);
+  const openChat = useCallback((key: string | null) => {
+    setChat(key);
     setScreen('messages');
     window.scrollTo({ top: 0 });
   }, []);
@@ -60,7 +60,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
       if (e.data?.type !== 'open') return;
       const q = new URL(e.data.url).searchParams;
       const go = q.get('go') as Screen | null;
-      if (q.get('chat')) setChat(['', q.get('chat')!]);
+      if (q.get('chat')) setChat(`dm:${q.get('chat')}`);
+      else if (q.get('channel')) setChat(`ch:${q.get('channel')}`);
       if (go) setScreen(go);
     };
     navigator.serviceWorker.addEventListener('message', onMsg);

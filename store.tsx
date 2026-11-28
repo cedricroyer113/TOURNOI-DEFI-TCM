@@ -3,7 +3,7 @@ import { errMsg, supabase } from './supabase';
 import { toDay } from './tournament';
 import { allGroups, groupOf, inGroup, inTournament, isPlayable, ordinal, participantsLabel } from './categories';
 import { computeRanking, weekAgo, type RankRow } from './rankingCalc';
-import { winnerOf } from './rules';
+import { winnerOf, assignHandicaps } from './rules';
 import type { AppState, HandicapPick, RankSnapshotRow, Match, MatchFormat, Notif, NotifType, Player, Score, Settings, Tab, Availability } from './types';
 
 // Données partagées : base Supabase, mise à jour en temps réel sur tous les téléphones.
@@ -15,6 +15,7 @@ export type Action =
   | { type: 'CANCEL_CHALLENGE'; id: string }
   | { type: 'PROPOSE_DATE'; matchId: string; date: string; place: string; actor?: string }
   | { type: 'ACCEPT_PROPOSAL'; matchId: string; actor?: string }
+  | { type: 'SET_COURT'; matchId: string; reserved: boolean }
   | { type: 'ENTER_RESULT'; matchId: string; score: Score; actor?: string }
   | { type: 'CONFIRM_RESULT'; matchId: string; actor?: string }
   | { type: 'DISPUTE_RESULT'; matchId: string; note: string; actor?: string }
@@ -30,12 +31,16 @@ export type Action =
   | { type: 'SET_AVAILABILITY'; availability: Availability }
   | { type: 'ADD_LOOKING'; date: string; moment?: string; note?: string }
   | { type: 'REMOVE_LOOKING'; id: string }
-  | { type: 'START_SESSION'; format: 'tb7' | 'tb10'; playerIds: string[] }
+  | { type: 'START_SESSION'; format: 'tb7' | 'tb10'; playerIds: string[]; animationId?: string }
   | { type: 'SESSION_PLAYERS'; playerIds: string[] }
   | { type: 'SESSION_FORMAT'; format: 'tb7' | 'tb10' }
   | { type: 'SESSION_ADD_MATCH'; playerA: string; playerB: string; score: Score; handicaps: HandicapPick[] }
   | { type: 'SESSION_UNDO'; matchId: string }
   | { type: 'END_SESSION' }
+  | { type: 'PLAN_ANIMATION'; id?: string; date: string; place?: string; note?: string }
+  | { type: 'CANCEL_ANIMATION'; id: string }
+  | { type: 'SET_RSVP'; id: string; answer: 'yes' | 'no' }
+  | { type: 'RESET_FLASH' }
   | { type: 'SET_CATEGORIES'; categories: string[] }
   | { type: 'ANNOUNCE'; title: string; body: string; important: boolean }
   | { type: 'NEW_TOURNAMENT'; name: string; start: string; end: string }
@@ -104,7 +109,8 @@ function reducer(s: AppState, a: Action): AppState {
   const me = s.currentUserId;
   switch (a.type) {
     case 'SEND_CHALLENGE': {
-      const c = { id: uid('c'), fromId: me, toId: a.to, createdAt: now(), status: 'pending' as const, format: a.format, handicaps: a.handicaps, message: a.message };
+      // Les défis de jeu et de score sont toujours relevés par le plus fort des deux joueurs.
+      const c = { id: uid('c'), fromId: me, toId: a.to, createdAt: now(), status: 'pending' as const, format: a.format, handicaps: assignHandicaps(s, me, a.to, a.handicaps), message: a.message };
       return { ...s, challenges: [c, ...s.challenges], notifications: notify(s, a.to, 'challenge_received', 'Nouveau défi', `${nameOf(s, me)} te défie !`, 'challenges') };
     }
     case 'ANSWER_CHALLENGE': {
@@ -137,6 +143,17 @@ function reducer(s: AppState, a: Action): AppState {
         matches: s.matches.map((x) => (x.id === a.matchId ? { ...x, status: 'to_schedule', proposal: { by: actor, date: a.date, place: a.place } } : x)),
         notifications: notify(s, other(m, actor), 'date_proposed', 'Proposition de date', `${nameOf(s, actor)} propose un créneau.`, 'matches'),
       };
+    }
+    case 'SET_COURT': {
+      const m = s.matches.find((x) => x.id === a.matchId);
+      if (!m || m.status === 'validated') return s;
+      const next: AppState = {
+        ...s,
+        matches: s.matches.map((x) => (x.id === a.matchId ? { ...x, court: a.reserved ? { reservedBy: me, at: now() } : undefined } : x)),
+      };
+      const opp = m.playerA === me ? m.playerB : m.playerB === me ? m.playerA : null;
+      if (!a.reserved || !opp) return next;
+      return { ...next, notifications: notify(next, opp, 'match_confirmed', '🎾 Terrain réservé', `${nameOf(s, me)} a réservé le terrain pour votre match.`, 'matches') };
     }
     case 'ACCEPT_PROPOSAL': {
       const actor = a.actor ?? me;
@@ -200,7 +217,8 @@ function reducer(s: AppState, a: Action): AppState {
     case 'START_SESSION': {
       const d = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
       const sess = { id: uid('ses'), name: `Animation flash du ${d}`, startedAt: now(), durationMin: 90, format: a.format, playerIds: a.playerIds };
-      return { ...s, sessions: [sess, ...s.sessions.map((x) => (x.endedAt ? x : { ...x, endedAt: now() }))] };
+      const animations = a.animationId ? (s.settings.animations ?? []).map((x) => (x.id === a.animationId ? { ...x, sessionId: sess.id } : x)) : s.settings.animations;
+      return { ...s, settings: { ...s.settings, animations }, sessions: [sess, ...s.sessions.map((x) => (x.endedAt ? x : { ...x, endedAt: now() }))] };
     }
     case 'SESSION_PLAYERS':
       return { ...s, sessions: s.sessions.map((x) => (x.endedAt ? x : { ...x, playerIds: a.playerIds })) };
@@ -218,6 +236,38 @@ function reducer(s: AppState, a: Action): AppState {
     }
     case 'SESSION_UNDO':
       return { ...s, matches: s.matches.filter((m) => !(m.id === a.matchId && m.sessionId)) };
+    case 'PLAN_ANIMATION': {
+      const list = s.settings.animations ?? [];
+      const old = a.id ? list.find((x) => x.id === a.id) : undefined;
+      const item = { ...(old ?? { id: uid('an'), createdAt: now() }), date: a.date, place: a.place, note: a.note, cancelled: false };
+      const animations = old ? list.map((x) => (x.id === old.id ? item : x)) : [...list, item];
+      let st: AppState = { ...s, settings: { ...s.settings, animations } };
+      // On prévient les joueurs du tournoi (avec demande de confirmation de présence).
+      const when = new Date(a.date).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+      const changed = old && old.date !== a.date;
+      if (!old || changed) {
+        for (const p of s.players) {
+          if (!isPlayable(p) || !inTournament(p, s.settings)) continue;
+          st = { ...st, notifications: notify(st, p.id, 'animation', changed ? '⚡ Animation flash déplacée' : '⚡ Animation flash', `${when}${a.place ? ` · ${a.place}` : ''}. Confirme ta présence sur l’accueil !`, 'home') };
+        }
+      }
+      return st;
+    }
+    case 'CANCEL_ANIMATION': {
+      const an = (s.settings.animations ?? []).find((x) => x.id === a.id);
+      if (!an) return s;
+      let st: AppState = { ...s, settings: { ...s.settings, animations: (s.settings.animations ?? []).map((x) => (x.id === a.id ? { ...x, cancelled: true } : x)) } };
+      const when = new Date(an.date).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+      for (const p of s.players) {
+        if (p.rsvp?.[a.id] === 'yes') st = { ...st, notifications: notify(st, p.id, 'animation', '⚡ Animation flash annulée', `L’animation du ${when} est annulée.`, 'home') };
+      }
+      return st;
+    }
+    case 'SET_RSVP':
+      return { ...s, players: s.players.map((p) => (p.id === me ? { ...p, rsvp: { ...(p.rsvp ?? {}), [a.id]: a.answer } } : p)) };
+    case 'RESET_FLASH':
+      // Remise à zéro : on supprime tous les matchs saisis en animation flash (et leurs points) et l'historique des séances.
+      return { ...s, matches: s.matches.filter((m) => !m.sessionId), sessions: [] };
     case 'END_SESSION':
       return { ...s, sessions: s.sessions.map((x) => (x.endedAt ? x : { ...x, endedAt: now() })) };
     case 'SET_AVAILABILITY':
@@ -314,7 +364,7 @@ const NEWEST_FIRST: CollKey[] = ['challenges', 'notifications', 'announcements',
 
 const EMPTY: AppState = {
   version: 13, currentUserId: '', loggedIn: false, players: [], categories: [], challenges: [], matches: [], notifications: [],
-  announcements: [], settings: { handicaps: [] } as unknown as Settings, archives: [], sessions: [], messages: [], pushEnabled: false,
+  announcements: [], settings: { handicaps: [] } as unknown as Settings, archives: [], sessions: [], messages: [], channelReads: {}, pushEnabled: false,
 };
 
 type Row = { id: string; data: Record<string, unknown> };
@@ -341,12 +391,13 @@ async function fetchAll(authId: string): Promise<AppState | null | 'pending'> {
   const mine = rows.find((r) => r.auth_user_id === authId);
   if (!mine) return null;
   if (!mine.approved) return 'pending';
-  const [cf, msg, ...rest] = await Promise.all([
+  const [cf, msg, cr, ...rest] = await Promise.all([
     supabase.from('config').select('*').eq('id', 1).single(),
-    supabase.from('messages').select('*').order('created_at', { ascending: false }).limit(1500),
+    supabase.from('messages').select('*').order('created_at', { ascending: false }).limit(2000),
+    supabase.from('channel_reads').select('*'),
     ...COLLECTIONS.map(([, t]) => q(t)),
   ]);
-  for (const r of [cf, msg, ...rest]) if (r.error) throw r.error;
+  for (const r of [cf, msg, cr, ...rest]) if (r.error) throw r.error;
   const st: AppState = {
     ...EMPTY,
     loggedIn: true,
@@ -355,9 +406,12 @@ async function fetchAll(authId: string): Promise<AppState | null | 'pending'> {
     settings: cf.data!.settings as Settings,
     categories: cf.data!.categories as string[],
     pushEnabled: readPush(),
-    messages: (msg.data as { id: string; from_id: string; to_id: string; body: string; created_at: string; read_at: string | null }[])
-      .map((m) => ({ id: m.id, fromId: m.from_id, toId: m.to_id, body: m.body, createdAt: m.created_at, readAt: m.read_at }))
+    messages: (msg.data as { id: string; from_id: string; to_id: string | null; channel: string | null; body: string; created_at: string; read_at: string | null }[])
+      .map((m) => ({ id: m.id, fromId: m.from_id, toId: m.to_id, channel: m.channel ?? null, body: m.body, createdAt: m.created_at, readAt: m.read_at }))
       .reverse(),
+    channelReads: Object.fromEntries(
+      (cr.data as { channel: string; read_at: string | null; muted: boolean }[]).map((x) => [x.channel, { readAt: x.read_at, muted: x.muted }]),
+    ),
   };
   COLLECTIONS.forEach(([k], i) => {
     const list = (rest[i].data as Row[]).map((r) => ({ ...r.data, id: r.id }));
@@ -425,8 +479,11 @@ interface Ctx {
   /** Recharge tout depuis la base. */
   refresh: () => void;
   /** Messagerie. */
-  sendMessage: (toId: string, body: string) => Promise<string | null>;
-  markRead: (otherId: string) => void;
+  /** Envoie un message direct ({ toId }) ou dans un salon ({ channel }). */
+  sendMessage: (to: { toId: string } | { channel: string }, body: string) => Promise<string | null>;
+  /** Marque lue une conversation directe (autre joueur) ou un salon. */
+  markRead: (to: { toId: string } | { channel: string }) => void;
+  setMuted: (channel: string, muted: boolean) => void;
   deleteMessage: (id: string) => Promise<void>;
 }
 
@@ -560,13 +617,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [scheduleRefetch]);
 
   // --- Messagerie (envoyée directement à la base, en dehors du reducer) ---
-  const sendMessage = useCallback(async (toId: string, body: string) => {
+  const sendMessage = useCallback(async (to: { toId: string } | { channel: string }, body: string) => {
     const me = stateRef.current.currentUserId;
     const text = body.trim();
     if (!text) return 'Message vide';
-    const { error } = await supabase.from('messages').insert({ from_id: me, to_id: toId, body: text });
-    if (error) return /row-level|policy/i.test(error.message) ? 'Tu ne peux pas écrire à ce joueur pour l’instant (il faut un défi entre vous).' : errMsg(error);
-    const msg = { id: `tmp${Date.now()}`, fromId: me, toId, body: text, createdAt: new Date().toISOString(), readAt: null };
+    const row: Record<string, string> = 'toId' in to ? { from_id: me, to_id: to.toId, body: text } : { from_id: me, channel: to.channel, body: text };
+    const { error } = await supabase.from('messages').insert(row);
+    if (error) return /row-level|policy/i.test(error.message) ? 'Tu ne peux pas écrire ici.' : errMsg(error);
+    const msg = { id: `tmp${Date.now()}`, fromId: me, toId: 'toId' in to ? to.toId : null, channel: 'channel' in to ? to.channel : null, body: text, createdAt: new Date().toISOString(), readAt: null };
     const next = { ...stateRef.current, messages: [...stateRef.current.messages, msg] };
     apply(next);
     syncedRef.current = { ...syncedRef.current, messages: next.messages };
@@ -574,16 +632,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return null;
   }, [scheduleRefetch]);
 
-  const markRead = useCallback((otherId: string) => {
+  const saveRead = (channel: string, patch: { readAt?: string | null; muted?: boolean }) => {
     const me = stateRef.current.currentUserId;
-    if (!stateRef.current.messages.some((m) => m.toId === me && m.fromId === otherId && !m.readAt)) return;
-    const at = new Date().toISOString();
-    const messages = stateRef.current.messages.map((m) => (m.toId === me && m.fromId === otherId && !m.readAt ? { ...m, readAt: at } : m));
-    apply({ ...stateRef.current, messages });
-    syncedRef.current = { ...syncedRef.current, messages };
+    const cur = stateRef.current.channelReads[channel] ?? { readAt: null, muted: false };
+    const nextRead = { ...cur, ...patch };
+    const channelReads = { ...stateRef.current.channelReads, [channel]: nextRead };
+    apply({ ...stateRef.current, channelReads });
+    syncedRef.current = { ...syncedRef.current, channelReads };
     // Une requête Supabase ne part que quand on attend sa réponse (then).
-    supabase.from('messages').update({ read_at: at }).eq('to_id', me).eq('from_id', otherId).then(({ error }) => { if (error) scheduleRefetch(); });
+    supabase
+      .from('channel_reads')
+      .upsert({ player_id: me, channel, read_at: nextRead.readAt, muted: nextRead.muted }, { onConflict: 'player_id,channel' })
+      .then(({ error }) => { if (error) setSyncError(errMsg(error)); });
+  };
+
+  const markRead = useCallback((to: { toId: string } | { channel: string }) => {
+    const st = stateRef.current;
+    const me = st.currentUserId;
+    if ('channel' in to) {
+      const inCh = st.messages.filter((m) => m.channel === to.channel);
+      const last = inCh[inCh.length - 1]?.createdAt;
+      const cur = st.channelReads[to.channel]?.readAt;
+      if (last && (!cur || cur < last)) saveRead(to.channel, { readAt: new Date().toISOString() });
+      return;
+    }
+    if (!st.messages.some((m) => m.toId === me && m.fromId === to.toId && !m.readAt)) return;
+    const at = new Date().toISOString();
+    const messages = st.messages.map((m) => (m.toId === me && m.fromId === to.toId && !m.readAt ? { ...m, readAt: at } : m));
+    apply({ ...st, messages });
+    syncedRef.current = { ...syncedRef.current, messages };
+    supabase.from('messages').update({ read_at: at }).eq('to_id', me).eq('from_id', to.toId).then(({ error }) => { if (error) scheduleRefetch(); });
   }, [scheduleRefetch]);
+
+  const setMuted = useCallback((channel: string, muted: boolean) => saveRead(channel, { muted }), []);
 
   const deleteMessage = useCallback(async (id: string) => {
     const { error } = await supabase.from('messages').delete().eq('id', id);
@@ -621,9 +702,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       refresh: () => void refetch(),
       sendMessage,
       markRead,
+      setMuted,
       deleteMessage,
     };
-  }, [state, status, authMessage, syncError, dispatch, refetch, sendMessage, markRead, deleteMessage]);
+  }, [state, status, authMessage, syncError, dispatch, refetch, sendMessage, markRead, setMuted, deleteMessage]);
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
 }
 

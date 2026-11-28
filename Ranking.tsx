@@ -128,7 +128,8 @@ function CurrentRanking() {
       <Card className="mt-4">
         <p className="flex items-center gap-1.5 font-display text-lg font-bold uppercase text-court-900"><IconStar size={18} /> Comment gagner des points</p>
         <ul className="mt-2 space-y-1.5 text-sm text-ink-soft">
-          <li><b className="text-ink">Victoire : {s.pointsWin} pts</b> · défaite : {s.pointsLoss} pt (on gagne toujours à jouer !)</li>
+          <li><b className="text-ink">Victoire : {s.pointsWin} pts</b> · défaite : {s.pointsLoss} pt (on gagne toujours à jouer !){s.closeLoss ? <> · <b className="text-ink">défaite serrée ({s.closeLossGap ?? 2} jeux d’écart ou moins) : {s.closeLossPoints ?? 2} pts</b></> : null}</li>
+          <li>Défis : match d’1 h, le score à la fin de l’heure compte. En cas d’égalité, un point décisif.</li>
           <li><b className="text-ink">+{s.fpYounger} fair-play</b> pour les deux joueurs s’il y a au moins {s.ageGapMin} catégories d’âge d’écart (sauf si le plus jeune a un niveau égal ou supérieur)</li>
           <li><b className="text-ink">+{s.fpLevel} fair-play</b> pour les deux joueurs s’il y a plus de {s.levelGapMin - 1} classements FFT d’écart</li>
           <li><b className="text-ink">+{s.fpMixed} fair-play</b> pour les deux joueurs s’ils sont de genres différents</li>

@@ -1,6 +1,7 @@
 import type { Match, Player, Settings } from './types';
 import { groupOf, inGroup, inTournament, isPlayable } from './categories';
 import { fairPlay } from './fairplay';
+import { lossPoints } from './rules';
 
 export interface RankRow {
   playerId: string;
@@ -47,7 +48,7 @@ export function computeRanking(players: Player[], matches: Match[], settings: Se
       row.wins += won ? 1 : 0;
       row.losses += won ? 0 : 1;
       row.fairPlay += fp;
-      row.points += (won ? settings.pointsWin : settings.pointsLoss) + fp;
+      row.points += (won ? settings.pointsWin : lossPoints(m, settings)) + fp;
       row.scoredFor += isA ? m.score!.a : m.score!.b;
       row.scoredAgainst += isA ? m.score!.b : m.score!.a;
     }

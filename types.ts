@@ -33,6 +33,20 @@ export interface Player {
   availability?: Availability;
   /** Recherches de match publiées par le joueur. */
   lookingFor?: LookingFor[];
+  /** Réponses aux animations flash programmées : { idAnimation: 'yes' | 'no' }. */
+  rsvp?: Record<string, 'yes' | 'no'>;
+}
+
+/** Animation flash programmée à l'avance (date, heure, lieu) ; les joueurs confirment leur présence. */
+export interface PlannedAnimation {
+  id: string;
+  date: string;
+  place?: string;
+  note?: string;
+  createdAt: string;
+  cancelled?: boolean;
+  /** Séance démarrée à partir de cette animation. */
+  sessionId?: string;
 }
 
 /** Disponibilités datées pour le tournoi : { "2026-11-29|soir": "précision" }, plus une précision générale. */
@@ -54,11 +68,15 @@ export interface LookingFor {
   createdAt: string;
 }
 
-/** Message privé entre deux joueurs (ou avec l'admin). */
+/**
+ * Message : direct (toId) ou dans un salon (channel) :
+ * 'club' = tout le club, 'staff' = entre admins, 'admins:<joueur>' = un joueur avec les admins.
+ */
 export interface Message {
   id: string;
   fromId: string;
-  toId: string;
+  toId: string | null;
+  channel: string | null;
   body: string;
   createdAt: string;
   readAt: string | null;
@@ -124,6 +142,8 @@ export interface Match {
   date?: string;
   place?: string;
   proposal?: DateProposal;
+  /** Réservation du terrain (sur Balle Jaune ou au club) : qui l'a faite. */
+  court?: { reservedBy: string; at: string };
   score?: Score;
   winnerId?: string;
   enteredBy?: string;
@@ -175,6 +195,12 @@ export interface Settings {
   openCategories?: string[];
   /** Genre des participants : tous, filles/femmes seulement, garçons/hommes seulement. */
   openSex?: 'all' | 'F' | 'M';
+  /** Option du tournoi : défaite serrée (écart ≤ closeLossGap jeux) → closeLossPoints pts pour le perdant. */
+  closeLoss?: boolean;
+  /** Animations flash programmées. */
+  animations?: PlannedAnimation[];
+  closeLossGap?: number;
+  closeLossPoints?: number;
 }
 
 export type NotifType =
@@ -187,7 +213,9 @@ export type NotifType =
   | 'announcement'
   | 'dispute'
   | 'account'
-  | 'looking';
+  | 'looking'
+  | 'admin_match'
+  | 'animation';
 
 export interface Notif {
   id: string;
@@ -197,7 +225,7 @@ export interface Notif {
   body: string;
   date: string;
   read: boolean;
-  target?: Tab;
+  target?: Screen;
 }
 
 export interface Announcement {
@@ -253,6 +281,8 @@ export interface AppState {
   sessions: FlashSession[];
   /** Messages privés visibles par le joueur connecté (tous pour l'admin). */
   messages: Message[];
+  /** Salons : dernier passage et sourdine, pour le joueur connecté. */
+  channelReads: Record<string, { readAt: string | null; muted: boolean }>;
   pushEnabled: boolean;
 }
 

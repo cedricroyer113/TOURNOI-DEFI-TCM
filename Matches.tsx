@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useStore } from './store';
-import type { Match } from './types';
+import type { Match, PlannedAnimation } from './types';
 import { fmtDay } from './format';
 import { IconBack, IconChevron } from './Icons';
 import { MatchCard } from './MatchCard';
+import { AnimationCard, answersOf, upcomingAnimations } from './Animations';
+import { fullName } from './format';
 import { Empty, Segmented, SectionTitle, cx } from './ui';
 
 type View = 'upcoming' | 'calendar' | 'done';
@@ -16,7 +18,9 @@ export function Matches() {
   const needsMe = (m: Match) =>
     (m.status === 'result_pending' && m.enteredBy !== me) || (m.status === 'to_schedule' && (!m.proposal || m.proposal.by !== me));
   const open = mine.filter((m) => m.status !== 'validated');
-  const [view, setView] = useState<View>('upcoming');
+  const { me: meP } = useStore();
+  // L'admin ne joue pas : il arrive directement sur l'agenda du club.
+  const [view, setView] = useState<View>(meP?.isAdmin ? 'calendar' : 'upcoming');
 
   const action = open.filter(needsMe);
   const waiting = open.filter((m) => !needsMe(m) && m.status !== 'scheduled');
@@ -32,7 +36,7 @@ export function Matches() {
           onChange={setView}
           options={[
             { value: 'upcoming', label: 'À venir', count: action.length },
-            { value: 'calendar', label: 'Calendrier' },
+            { value: 'calendar', label: 'Agenda' },
             { value: 'done', label: 'Terminés' },
           ]}
         />
@@ -99,6 +103,12 @@ function CalendarView() {
   const cells = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => new Date(y, mo, i + 1))];
   const today = dayKey(new Date());
   const dayMatches = (byDay.get(selected) ?? []).sort((a, b) => a.date!.localeCompare(b.date!));
+  const animsByDay = new Map<string, PlannedAnimation[]>();
+  (state.settings.animations ?? []).filter((x) => !x.cancelled).forEach((x) => {
+    const k = dayKey(new Date(x.date));
+    animsByDay.set(k, [...(animsByDay.get(k) ?? []), x]);
+  });
+  const dayAnims = animsByDay.get(selected) ?? [];
   const selDate = (() => {
     const [yy, mm, dd] = selected.split('-').map(Number);
     return new Date(yy, mm, dd);
@@ -136,6 +146,7 @@ function CalendarView() {
               >
                 {d.getDate()}
                 <span className="mt-0.5 flex h-1.5 gap-0.5">
+                  {(animsByDay.get(k) ?? []).length > 0 && <span className={cx('h-1.5 w-1.5 rounded-full', selected === k ? 'bg-white' : 'bg-amber-500')} />}
                   {ms.slice(0, 3).map((m) => (
                     <span key={m.id} className={cx('h-1.5 w-1.5 rounded-full', selected === k ? 'bg-ball' : mineDay && (m.playerA === me || m.playerB === me) ? 'bg-court-600' : 'bg-gray-300')} />
                   ))}
@@ -151,7 +162,70 @@ function CalendarView() {
       </div>
 
       <SectionTitle>{fmtDay(selDate.toISOString())}</SectionTitle>
-      {dayMatches.length === 0 ? <Empty>Aucun match ce jour-là.</Empty> : <div className="space-y-3">{dayMatches.map((m) => <MatchCard key={m.id} match={m} />)}</div>}
+      {dayAnims.length > 0 && <div className="mb-3 space-y-3">{dayAnims.map((x) => <AnimationCard key={x.id} a={x} />)}</div>}
+      {dayMatches.length === 0 && dayAnims.length === 0 ? <Empty>Rien ce jour-là.</Empty> : <div className="space-y-3">{dayMatches.map((m) => <MatchCard key={m.id} match={m} />)}</div>}
+
+      <SectionTitle>Prochains matchs {onlyMine ? '(les miens)' : 'du club'}</SectionTitle>
+      <AgendaList matches={list} />
     </div>
+  );
+}
+
+/** Liste des prochains matchs programmés et animations flash : jour, heure, joueurs, terrain. */
+export function AgendaList({ matches, max = 30 }: { matches: Match[]; max?: number }) {
+  const { player, state } = useStore();
+  const me = state.currentUserId;
+  const now = Date.now() - 2 * 3600000;
+  const anims = upcomingAnimations(state).filter((x) => !x.sessionId);
+  const items = [
+    ...matches.filter((m) => m.status === 'scheduled' && m.date && new Date(m.date).getTime() >= now).map((m) => ({ kind: 'match' as const, date: m.date!, m })),
+    ...anims.map((an) => ({ kind: 'anim' as const, date: an.date, an })),
+  ].sort((x, y) => x.date.localeCompare(y.date)).slice(0, max);
+  const next = items;
+  if (!next.length) return <Empty>Rien de programmé pour l’instant.</Empty>;
+  return (
+    <ul className="divide-y divide-court-50 overflow-hidden rounded-2xl bg-white shadow-card">
+      {next.map((it) => {
+        const d = new Date(it.date);
+        if (it.kind === 'anim') {
+          const yes = answersOf(state, it.an).yes.length;
+          const my = state.players.find((p) => p.id === me)?.rsvp?.[it.an.id];
+          return (
+            <li key={it.an.id} className="flex items-center gap-3 bg-court-900 px-3 py-2.5 text-white">
+              <span className="w-14 shrink-0 text-center">
+                <span className="block text-[11px] font-semibold uppercase text-court-200">{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</span>
+                <span className="block font-display text-xl font-bold leading-none">{d.getDate()}</span>
+                <span className="block text-[11px] text-court-200">{d.toLocaleDateString('fr-FR', { month: 'short' })}</span>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">⚡ Animation flash</span>
+                <span className="block truncate text-xs text-court-100">{d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}{it.an.place ? ` · ${it.an.place}` : ''}</span>
+                <span className="block truncate text-xs font-semibold text-ball">✅ {yes} présent{yes > 1 ? 's' : ''}{my ? ` · toi : ${my === 'yes' ? 'je viens' : 'absent'}` : ''}</span>
+              </span>
+            </li>
+          );
+        }
+        const m = it.m;
+        const mineM = m.playerA === me || m.playerB === me;
+        return (
+          <li key={m.id} className={cx('flex items-center gap-3 px-3 py-2.5', mineM && 'bg-ball-soft/60')}>
+            <span className="w-14 shrink-0 text-center">
+              <span className="block text-[11px] font-semibold uppercase text-ink-mute">{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</span>
+              <span className="block font-display text-xl font-bold leading-none text-court-900">{d.getDate()}</span>
+              <span className="block text-[11px] text-ink-mute">{d.toLocaleDateString('fr-FR', { month: 'short' })}</span>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">{fullName(player(m.playerA))} – {fullName(player(m.playerB))}</span>
+              <span className="block truncate text-xs text-ink-soft">
+                {d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}{m.place ? ` · ${m.place}` : ''}
+              </span>
+              <span className={cx('block truncate text-xs font-semibold', m.court ? 'text-court-700' : 'text-amber-700')}>
+                🎾 {m.court ? `Terrain réservé par ${player(m.court.reservedBy)?.firstName ?? '?'}` : 'Terrain non réservé'}
+              </span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

@@ -187,17 +187,20 @@ function NewCode({ player: p, onDone }: { player: Player; onDone: () => void }) 
   );
 }
 
-function PlayerForm({ initial, onSaved, onNewCode }: { initial?: Player; onSaved: (p: Player) => void; onNewCode: (p: Player) => void }) {
-  const { state, dispatch, refresh } = useStore();
+function PlayerForm({ initial, asAdmin = false, onSaved, onNewCode }: { initial?: Player; asAdmin?: boolean; onSaved: (p: Player) => void; onNewCode: (p: Player) => void }) {
+  const { state, dispatch, refresh, me } = useStore();
   const { toast } = useUi();
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState('');
   const [f, setF] = useState<Player>(
     initial ?? {
       id: `p${Date.now().toString(36)}`, firstName: '', lastName: '', category: state.categories[2] ?? state.categories[0], sex: 'M',
-      avatarColor: '#2a9447', active: true, seed: state.players.length + 1,
+      avatarColor: asAdmin ? '#1f3a2b' : '#2a9447', active: true, seed: state.players.length + 1,
+      ...(asAdmin ? { isAdmin: true, category: ADULT } : {}),
     },
   );
+  // Un administrateur (nouveau ou existant) ne joue pas : pas de niveau ni de catégorie à régler.
+  const staff = asAdmin || (!!initial?.isAdmin && !!f.isAdmin);
   const codeErr = !initial && code.length === 6 ? codeError(code) : null;
   const ok = f.firstName.trim() && f.lastName.trim() && (initial || (code.length === 6 && !codeErr));
   return (
@@ -211,6 +214,10 @@ function PlayerForm({ initial, onSaved, onNewCode }: { initial?: Player; onSaved
           ))}
         </div>
       </FieldGroup>
+      {asAdmin && (
+        <p className="mb-3 rounded-xl bg-court-50 px-3 py-2 text-sm text-court-900">🛡️ Ce compte pourra gérer le tournoi (joueurs, résultats, règles, messages…). Un administrateur ne joue pas : il n’apparaît ni dans les matchs ni dans les classements.</p>
+      )}
+      {!staff && (<>
       <Field label="Niveau de jeu (classement FFT)">
         <select id="pf-level" className={inputCls} value={f.level ?? ''} onChange={(e) => setF({ ...f, level: e.target.value || undefined })}>
           <option value="">Non renseigné</option>
@@ -229,7 +236,8 @@ function PlayerForm({ initial, onSaved, onNewCode }: { initial?: Player; onSaved
           <span><b>Joue aussi au classement adultes</b><br /><span className="text-ink-mute">Pour un jeune capable de jouer avec les adultes. Il garde son classement jeunes.</span></span>
         </label>
       )}
-      {initial && (
+      </>)}
+      {initial && initial.id !== me.id && (
         <label className="mb-4 flex items-start gap-2 text-sm">
           <input id="pf-admin" type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-court-600" checked={!!f.isAdmin} onChange={(e) => setF({ ...f, isAdmin: e.target.checked })} />
           <span><b>Administrateur</b><br /><span className="text-ink-mute">Gère le tournoi mais ne joue pas : n’apparaît plus dans les matchs ni les classements.</span></span>
@@ -237,7 +245,7 @@ function PlayerForm({ initial, onSaved, onNewCode }: { initial?: Player; onSaved
       )}
       {!initial && (
         <>
-          <CodeInput id="pf-code" label="Code choisi par le joueur (6 chiffres)" value={code} onChange={setCode} />
+          <CodeInput id="pf-code" label={asAdmin ? 'Code choisi par le nouvel admin (6 chiffres)' : 'Code choisi par le joueur (6 chiffres)'} value={code} onChange={setCode} />
           {codeErr && <p className="-mt-2 mb-3 text-sm font-semibold text-red-600">{codeErr}</p>}
         </>
       )}
@@ -263,11 +271,11 @@ function PlayerForm({ initial, onSaved, onNewCode }: { initial?: Player; onSaved
           setBusy(false);
           if (error) return toast(errMsg(error), 'info');
           refresh();
-          toast(`${p.firstName} ajouté : il se connecte avec son prénom et son code`);
+          toast(asAdmin ? `${p.firstName} est administrateur : il se connecte avec son prénom et son code` : `${p.firstName} ajouté : il se connecte avec son prénom et son code`);
           onSaved({ ...p, id: newId as string });
         }}
       >
-        {busy ? 'Création…' : initial ? 'Enregistrer' : 'Ajouter le joueur'}
+        {busy ? 'Création…' : initial ? 'Enregistrer' : asAdmin ? 'Créer l’administrateur' : 'Ajouter le joueur'}
       </Button>
       {initial && (
         <Button variant="ghost" full className="mt-2 text-sm" onClick={() => onNewCode(f)}>
@@ -279,40 +287,53 @@ function PlayerForm({ initial, onSaved, onNewCode }: { initial?: Player; onSaved
 }
 
 function Players() {
-  const { state, dispatch } = useStore();
+  const { state, dispatch, me } = useStore();
   const { toast } = useUi();
-  const [edit, setEdit] = useState<Player | 'new' | null>(null);
+  const [edit, setEdit] = useState<Player | 'new' | 'newAdmin' | null>(null);
   const [codeFor, setCodeFor] = useState<Player | null>(null);
   const sorted = [...state.players].filter((p) => !p.pending).sort((a, b) => a.lastName.localeCompare(b.lastName));
+  const admins = sorted.filter((p) => p.isAdmin);
+  const players = sorted.filter((p) => !p.isAdmin);
+  const row = (p: Player) => (
+    <li key={p.id} className={cx('flex items-center gap-3 rounded-2xl bg-white p-3 shadow-card', !p.active && 'opacity-60')}>
+      <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setEdit(p)}>
+        <Avatar player={p} size={38} />
+        <span className="min-w-0">
+          <span className="block truncate font-semibold">{fullName(p)} {p.isAdmin && <IconShield size={14} className="inline text-court-600" />}</span>
+          <span className="block truncate text-xs text-ink-mute">
+            {p.isAdmin ? 'Administrateur' : `${groupOf(p)}${groupOf(p) !== p.category ? ` · ${p.category}` : ''}${p.level ? ` · ${p.level}` : ''}${p.adultRanking ? ' · + adultes' : ''}`}
+            {p.google ? ' · Google' : ''}{p.active ? '' : ' · désactivé'}
+          </span>
+        </span>
+      </button>
+      {p.id !== me.id && (
+        <button
+          onClick={() => { dispatch({ type: 'TOGGLE_PLAYER', id: p.id }); toast(p.active ? `${p.firstName} désactivé` : `${p.firstName} réactivé`, 'info'); }}
+          className={cx('min-h-[38px] rounded-xl px-3 text-xs font-bold', p.active ? 'bg-gray-100 text-ink-soft' : 'bg-court-100 text-court-800')}
+        >
+          {p.active ? 'Désactiver' : 'Activer'}
+        </button>
+      )}
+    </li>
+  );
   return (
     <div>
       <PendingList />
-      <Button full variant="ball" className="mt-3" onClick={() => setEdit('new')}><IconPlus size={18} /> Ajouter un joueur</Button>
-      <p className="mt-2 text-xs text-ink-mute">En général, les joueurs s’inscrivent eux-mêmes depuis l’écran de connexion et choisissent leur code. Ici, tu peux aussi ajouter un joueur toi-même avec le code qu’il a choisi.</p>
-      <ul className="mt-3 space-y-2">
-        {sorted.map((p) => (
-          <li key={p.id} className={cx('flex items-center gap-3 rounded-2xl bg-white p-3 shadow-card', !p.active && 'opacity-60')}>
-            <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setEdit(p)}>
-              <Avatar player={p} size={38} />
-              <span className="min-w-0">
-                <span className="block truncate font-semibold">{fullName(p)} {p.isAdmin && <IconShield size={14} className="inline text-court-600" />}</span>
-                <span className="block truncate text-xs text-ink-mute">{groupOf(p)}{groupOf(p) !== p.category ? ` · ${p.category}` : ''}{p.level ? ` · ${p.level}` : ''}{p.adultRanking ? ' · + adultes' : ''}{p.google ? ' · Google' : ''}{p.active ? '' : ' · désactivé'}</span>
-              </span>
-            </button>
-            <button
-              onClick={() => { dispatch({ type: 'TOGGLE_PLAYER', id: p.id }); toast(p.active ? `${p.firstName} désactivé` : `${p.firstName} réactivé`, 'info'); }}
-              className={cx('min-h-[38px] rounded-xl px-3 text-xs font-bold', p.active ? 'bg-gray-100 text-ink-soft' : 'bg-court-100 text-court-800')}
-            >
-              {p.active ? 'Désactiver' : 'Activer'}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit === 'new' ? 'Ajouter un joueur' : 'Modifier le joueur'}>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Button variant="ball" onClick={() => setEdit('new')}><IconPlus size={18} /> Joueur</Button>
+        <Button variant="secondary" onClick={() => setEdit('newAdmin')}><IconShield size={18} /> Administrateur</Button>
+      </div>
+      <p className="mt-2 text-xs text-ink-mute">En général, les joueurs s’inscrivent eux-mêmes depuis l’écran de connexion et choisissent leur code. Ici, tu peux aussi ajouter un joueur ou un autre administrateur, avec le code qu’il a choisi.</p>
+      <SectionTitle>Administrateurs ({admins.length})</SectionTitle>
+      <ul className="space-y-2">{admins.map(row)}</ul>
+      <SectionTitle>Joueurs ({players.length})</SectionTitle>
+      <ul className="space-y-2">{players.map(row)}</ul>
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit === 'new' ? 'Ajouter un joueur' : edit === 'newAdmin' ? 'Ajouter un administrateur' : 'Modifier'}>
         {edit && (
           <PlayerForm
-            key={edit === 'new' ? 'new' : edit.id}
-            initial={edit === 'new' ? undefined : edit}
+            key={typeof edit === 'string' ? edit : edit.id}
+            asAdmin={edit === 'newAdmin'}
+            initial={typeof edit === 'string' ? undefined : edit}
             onSaved={() => setEdit(null)}
             onNewCode={(p) => { setEdit(null); setCodeFor(p); }}
           />
@@ -362,6 +383,69 @@ function PendingList() {
       </ul>
       <p className="mt-2 text-xs text-ink-mute">Vérifie que c’est bien un joueur du club. Après validation, tu peux corriger sa catégorie ou son niveau dans sa fiche.</p>
     </div>
+  );
+}
+
+/** Remise à zéro des matchs (et donc des points) des animations flash. */
+function ResetFlash() {
+  const { state, dispatch } = useStore();
+  const { toast } = useUi();
+  const n = state.matches.filter((m) => m.sessionId).length;
+  const ses = state.sessions.length;
+  return (
+    <Card>
+      <p className="text-sm text-ink-soft">
+        Supprime <b>tous les matchs saisis pendant les animations flash</b> ({n} match{n > 1 ? 's' : ''}, {ses} séance{ses > 1 ? 's' : ''}) : leurs points sont retirés des classements. Les défis et matchs d’1 h ne sont pas touchés.
+      </p>
+      <ConfirmButton
+        full
+        variant="danger"
+        className="mt-3"
+        disabled={!n && !ses}
+        confirmLabel={`Confirmer : supprimer ${n} match${n > 1 ? 's' : ''} d’animation`}
+        onConfirm={() => { dispatch({ type: 'RESET_FLASH' }); toast('Animations flash remises à zéro', 'info'); }}
+      >
+        Remettre à zéro les animations
+      </ConfirmButton>
+    </Card>
+  );
+}
+
+/** Option : le perdant d'un match serré marque plus de points. */
+function CloseLossOption() {
+  const { state, dispatch } = useStore();
+  const { toast } = useUi();
+  const s = state.settings;
+  const on = !!s.closeLoss;
+  const gap = s.closeLossGap ?? 2;
+  const pts = s.closeLossPoints ?? 2;
+  return (
+    <Card>
+      <label className="flex items-start gap-3">
+        <input
+          id="close-loss"
+          type="checkbox"
+          className="mt-0.5 h-6 w-6 shrink-0 accent-court-600"
+          checked={on}
+          onChange={(e) => {
+            dispatch({ type: 'UPDATE_SETTINGS', patch: { closeLoss: e.target.checked, closeLossGap: gap, closeLossPoints: pts } });
+            toast(e.target.checked ? 'Option « défaite serrée » activée pour ce tournoi' : 'Option « défaite serrée » désactivée', 'info');
+          }}
+        />
+        <span>
+          <span className="block font-semibold">Activer pour ce tournoi</span>
+          <span className="block text-sm text-ink-soft">
+            Si le perdant perd avec <b>{gap} jeux d’écart ou moins</b> (ex. 6-4, 6-5), il marque <b>{pts} pts</b> au lieu de {s.pointsLoss}. Les classements sont recalculés tout de suite.
+          </span>
+        </span>
+      </label>
+      {on && (
+        <div className="mt-3 space-y-1 border-t border-court-50 pt-3">
+          <NumberField label="Écart maximum (jeux)" value={gap} min={1} max={6} onChange={(n) => dispatch({ type: 'UPDATE_SETTINGS', patch: { closeLossGap: n } })} />
+          <NumberField label="Points pour le perdant" value={pts} min={1} max={5} onChange={(n) => dispatch({ type: 'UPDATE_SETTINGS', patch: { closeLossPoints: n } })} />
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -795,6 +879,12 @@ function Season() {
         </div>
         <p className="text-xs text-ink-mute">En dehors de ces dates, les joueurs ne peuvent pas lancer de défi.</p>
       </Card>
+
+      <SectionTitle>Animations flash : remise à zéro</SectionTitle>
+      <ResetFlash />
+
+      <SectionTitle>Option du tournoi : défaite serrée</SectionTitle>
+      <CloseLossOption />
 
       <SectionTitle>Participants du tournoi</SectionTitle>
       <Participants />

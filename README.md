@@ -1,4 +1,4 @@
-# Tournoi Défi TCM · v1.3.0
+# Tournoi Défi TCM · v1.5.0
 
 PWA du tournoi défi du Tennis Club de Montigny-lès-Cormeilles. Les données sont **partagées en temps réel** entre tous les téléphones grâce à Supabase. **Mise en service : voir `REPRISE.md`.**
 
@@ -27,7 +27,8 @@ npm run preview    # sert dist/ sur http://localhost:4173
 - **Disponibilités :** chaque joueur coche ses créneaux datés pour tout le tournoi dans Profil (avec une précision possible). Dans Défis → « Qui est dispo ? », on choisit le jour et le moment.
 - **Je cherche un match :** une annonce pour aujourd'hui ou plus tard. Les joueurs dispos ce jour-là sont prévenus.
 - **Notifications push :** dans Profil → Notifications. Il faut aussi déployer la fonction `push` (voir `REPRISE.md`).
-- **Messages (💬) :** on écrit à l'admin, ou à un joueur avec qui on a un défi. L'admin peut lire les conversations (modération).
+- **Messages (💬) :** groupe « Tout le club », fil « Les admins », messages privés avec n'importe quel joueur. Les admins peuvent lire les conversations (modération).
+- **Admins :** plusieurs comptes admin possibles (Admin → Joueurs → 🛡️ Administrateur). Ils sont alertés à chaque match créé ou validé.
 - **Participants :** pour chaque tournoi, l'admin peut le réserver à certaines catégories (ex. jeunes) et/ou à un genre (ex. filles), dans Admin → Tournoi.
 - Google (facultatif) : il faut d'abord l'activer (voir `REPRISE.md`).
 

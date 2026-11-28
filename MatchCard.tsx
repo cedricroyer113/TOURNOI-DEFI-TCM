@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useStore } from './store';
 import { useUi } from './uiStore';
 import type { Match, Score } from './types';
+import { calendarInfo } from './Agenda';
 import { fmtDateTime, fmtRelativeDay, fmtTime, fullName, toLocalInput } from './format';
-import { confirmDeadline, isOverdue, scheduleConflict, scoreError, tbTarget } from './rules';
+import { confirmDeadline, isOverdue, scheduleConflict, scoreError, tbTarget, isCloseLoss } from './rules';
 import { fairPlay } from './fairplay';
 import { IconAlert, IconClock, IconPin, IconStar } from './Icons';
 import { DemoButton, MatchMeta } from './Meta';
@@ -67,6 +68,19 @@ export function MatchCard({ match: m, compact }: { match: Match; compact?: boole
         </div>
       )}
 
+      {m.status !== 'validated' && (m.status === 'scheduled' || m.date || m.proposal) && (
+        <CourtLine match={m} canEdit={mine} />
+      )}
+
+      {!compact && mine && m.status === 'scheduled' && m.date && new Date(m.date).getTime() > Date.now() - 3600000 && (
+        <AddToCalendar match={m} />
+      )}
+
+      {!compact && mine && m.status === 'validated' && m.winnerId !== me && isCloseLoss(m, state.settings) && (
+        <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-court-700">
+          <IconStar size={14} /> Défaite serrée : {state.settings.closeLossPoints ?? 2} pts au lieu de {state.settings.pointsLoss}
+        </p>
+      )}
       {!compact && myFp && myFp.pts > 0 && (
         <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-court-700">
           <IconStar size={14} /> +{myFp.pts} pt{myFp.pts > 1 ? 's' : ''} fair-play pour toi ({myFp.reasons.join(', ')})
@@ -270,6 +284,22 @@ export function ScoreForm({ m, viewerId, onSubmit, submitLabel }: { m: Match; vi
           );
         })}
       </div>
+      {m.format === 'timed' && sc.a === sc.b && sc.a + sc.b > 0 && (
+        <div className="mt-3 rounded-2xl bg-ball-soft p-3">
+          <p className="text-sm font-semibold text-court-900">Égalité {sc.a}-{sc.b} : qui a gagné le point décisif ?</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {(['a', 'b'] as const).map((k) => {
+              const p = k === 'a' ? top : bottom;
+              return (
+                <button key={k} type="button" onClick={() => setSc({ ...sc, [k]: sc[k] + 1 })} className="min-h-[44px] rounded-xl bg-white text-sm font-bold text-court-800 ring-1 ring-court-200">
+                  {k === 'a' && viewerId ? 'Moi' : p?.firstName}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1 text-xs text-ink-mute">Le point décisif compte comme un jeu de plus pour le gagnant (ex. 5-5 → 6-5).</p>
+        </div>
+      )}
       <div className={cx('mt-4 rounded-xl p-3 text-sm font-semibold', err ? 'bg-red-50 text-red-700' : 'bg-court-50 text-court-800')}>
         {err ?? `${viewerId ? (topWins ? 'Victoire' : 'Défaite') : `Vainqueur : ${(topWins ? top : bottom)?.firstName}`} · ${sc.a}-${sc.b}`}
       </div>
@@ -290,6 +320,53 @@ function DisputeForm({ onSubmit }: { onSubmit: (note: string) => void }) {
       <Button full variant="danger" className="mt-3" disabled={note.trim().length < 5} onClick={() => onSubmit(note.trim())}>
         Envoyer le litige
       </Button>
+    </div>
+  );
+}
+
+/** Terrain : « non réservé » ou « réservé par … » ; un des deux joueurs coche la case quand il l'a réservé. */
+function CourtLine({ match: m, canEdit }: { match: Match; canEdit: boolean }) {
+  const { state, dispatch, player } = useStore();
+  const { toast } = useUi();
+  const me = state.currentUserId;
+  const by = m.court ? player(m.court.reservedBy) : undefined;
+  const reserved = !!m.court;
+  return (
+    <div className={cx('mt-2 flex items-center gap-2 rounded-xl px-3 py-2 text-sm', reserved ? 'bg-court-50 text-court-900' : 'bg-amber-50 text-amber-900')}>
+      <span className="min-w-0 flex-1">
+        🎾 Terrain : <b>{reserved ? `réservé par ${m.court!.reservedBy === me ? 'toi' : by?.firstName ?? '?'}` : 'non réservé'}</b>
+      </span>
+      {canEdit && (!reserved || m.court!.reservedBy === me) && (
+        <label className="flex shrink-0 items-center gap-1.5 text-xs font-semibold">
+          <input
+            type="checkbox"
+            aria-label="J’ai réservé le terrain"
+            className="h-5 w-5 accent-court-600"
+            checked={reserved}
+            onChange={(e) => {
+              dispatch({ type: 'SET_COURT', matchId: m.id, reserved: e.target.checked });
+              toast(e.target.checked ? 'Terrain marqué « réservé » : ton adversaire est prévenu' : 'Réservation retirée', e.target.checked ? 'ok' : 'info');
+            }}
+          />
+          J’ai réservé
+        </label>
+      )}
+    </div>
+  );
+}
+
+/** Ajouter le match à l'agenda du téléphone. */
+function AddToCalendar({ match: m }: { match: Match }) {
+  const { player } = useStore();
+  const { google, icsUrl } = calendarInfo(m, player(m.playerA), player(m.playerB));
+  return (
+    <div className="mt-2 grid grid-cols-2 gap-2">
+      <a href={google} target="_blank" rel="noreferrer" className="flex min-h-[40px] items-center justify-center gap-1 rounded-xl bg-white text-xs font-semibold text-court-800 ring-1 ring-court-200">
+        📅 Google Agenda
+      </a>
+      <a href={icsUrl} download={`match-${m.id}.ics`} className="flex min-h-[40px] items-center justify-center gap-1 rounded-xl bg-white text-xs font-semibold text-court-800 ring-1 ring-court-200">
+        📅 iPhone / autre agenda
+      </a>
     </div>
   );
 }

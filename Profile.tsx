@@ -205,7 +205,7 @@ export function Profile() {
       <SectionTitle>Notifications</SectionTitle>
       <PushCard />
 
-      <p className="mt-6 text-center text-xs text-ink-mute">Tournoi Défi TCM · v1.3.0</p>
+      <p className="mt-6 text-center text-xs text-ink-mute">Tournoi Défi TCM · v1.5.0</p>
     </div>
   );
 }

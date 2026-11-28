@@ -1,5 +1,50 @@
 # Historique des versions
 
+## v1.5.0 — 28/11/2026
+- **Connexion :**
+  - on retrouve un joueur en tapant prénom et/ou nom, dans n'importe quel ordre, sans tenir compte des accents ni des tirets ;
+  - les admins sont toujours trouvables, et un admin ne peut plus se désactiver ni se retirer ses droits ;
+  - les commandes lancées depuis le SQL Editor de Supabase ne sont plus bloquées par les garde-fous.
+- **Agenda :**
+  - l'onglet Matchs → Agenda (ex-« Calendrier ») affiche la liste des prochains matchs du club ;
+  - l'accueil a une section « 📅 Agenda du club », et l'admin arrive directement sur l'agenda ;
+  - sur un match programmé, les boutons « 📅 Google Agenda » et « iPhone / autre agenda » l'ajoutent à l'agenda du téléphone, avec un rappel 2 h avant.
+- **Alerte aux admins** (appli + téléphone) dès qu'un match est **programmé** ou **reprogrammé**, avec les noms des joueurs, le jour, l'heure et le lieu.
+- **Défis de jeu et de score : uniquement pour le joueur le plus fort.**
+  - Le plus fort est celui qui a le meilleur niveau FFT. À défaut, celui qui a le plus de points au classement du tournoi, puis la catégorie d'âge la plus âgée.
+  - La fenêtre du défi indique qui relève et pourquoi (ex. « niveau 15/4 contre 30/1 »). En cas d'égalité parfaite, les joueurs choisissent.
+  - Les défis flash ne changent pas.
+- **Défis toujours en match d'1 h :**
+  - « Lancer un défi » ne propose plus les tie-breaks flash (TB7 / TB10), qui sont réservés aux animations flash ;
+  - le score à la fin de l'heure compte. En cas d'égalité, la saisie du score affiche « Qui a gagné le point décisif ? » et ajoute un jeu au gagnant (ex. 5-5 → 6-5).
+- **Option du tournoi « défaite serrée »** (Admin → Tournoi), désactivée par défaut :
+  - quand l'admin la coche, un perdant avec 2 jeux d'écart ou moins marque 2 pts au lieu de 1 ;
+  - l'écart et les points sont réglables ;
+  - les classements sont recalculés aussitôt, et la règle s'affiche dans « Comment gagner des points ».
+- **Animations flash programmées :**
+  - l'admin programme la date, l'heure, le lieu et un message (Animation flash → « Programmer une nouvelle animation ») ;
+  - les joueurs du tournoi reçoivent une notification, et l'accueil affiche une carte « ✅ Je viens / ❌ Je ne viens pas » ;
+  - l'animation apparaît dans l'agenda (liste et calendrier), avec le nombre de présents ;
+  - l'admin voit les présents, les absents et ceux qui n'ont pas répondu ; il peut modifier l'animation (joueurs prévenus si la date change) ou l'annuler (les inscrits sont prévenus) ;
+  - « Démarrer avec les N présents » lance la séance avec ceux qui ont confirmé.
+- **Remise à zéro des animations** (Admin → Tournoi) : supprime tous les matchs saisis en animation flash, donc leurs points, ainsi que l'historique des séances. Les matchs d'1 h ne sont pas touchés. Il faut confirmer en 2 appuis.
+- **Terrain :** chaque match affiche « 🎾 Terrain : non réservé ». Un des deux joueurs coche « J'ai réservé », et le match devient « Terrain réservé par … ». L'adversaire est prévenu.
+
+## v1.4.0 — 28/11/2026
+- **Plusieurs administrateurs :**
+  - Admin → Joueurs → bouton « 🛡️ Administrateur » pour créer un autre compte admin (avec le code qu'il a choisi) ;
+  - les admins sont listés à part ;
+  - un admin ne peut pas se retirer ses propres droits ni se désactiver lui-même.
+- **Messagerie complète :**
+  - 👥 **Tout le club** : salon commun à tous les joueurs et aux admins ;
+  - 🛡️ **Les admins** : chaque joueur a un fil avec l'ensemble des admins, et tous les admins y répondent. Les admins ont aussi un salon **Entre admins** ;
+  - 💬 **Messages privés** avec n'importe quel joueur (bouton « Écrire à… » avec recherche) ;
+  - sourdine par groupe (🔕 : plus de notification téléphone pour ce groupe) ;
+  - compteur de non-lus par conversation ;
+  - modération : les admins voient aussi les messages privés entre joueurs et peuvent supprimer un message.
+- **Alerte aux admins**, dans l'appli et sur le téléphone, dès qu'un match est créé (défi accepté) ou validé (avec le score). Les matchs saisis pendant une animation flash ne déclenchent pas d'alerte.
+- Base `schema.sql` v1.4 : colonne `messages.channel`, table `channel_reads`, déclencheur `match_alert`. Le script se relance sans perte, et les anciens messages sont gardés.
+
 ## v1.3.0 — 28/11/2026
 - **Disponibilités datées sur toute la durée du tournoi :**
   - chaque jour restant × matin / après-midi / soir ;

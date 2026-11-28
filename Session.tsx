@@ -5,6 +5,7 @@ import type { FlashSession, HandicapPick, Match, Player } from './types';
 import { fmtShort, fmtTime, fullName } from './format';
 import { groupOf, inTournament, isPlayable } from './categories';
 import { tbTarget } from './rules';
+import { PlanAnimation, PlannedList, answersOf } from './Animations';
 import { IconBack, IconBolt, IconClose, IconSearch } from './Icons';
 import { Avatar, Button, Card, ConfirmButton, Empty, SectionTitle, Sheet, cx, inputCls } from './ui';
 
@@ -126,11 +127,27 @@ function Setup({ onOpenPast }: { onOpenPast: (id: string) => void }) {
       <p className="mt-2 text-sm text-ink-soft">
         Séance avec une partie des joueurs. Tu saisis toi-même les matchs flash à la chaîne : ils sont officiels tout de suite et comptent dans les classements.
       </p>
+      <SectionTitle>Animations programmées</SectionTitle>
+      <PlannedList
+        onStart={(an) => {
+          const yes = answersOf(state, an).yes.map((p) => p.id);
+          if (yes.length < 2) return toast('Il faut au moins 2 joueurs présents : coche-les ci-dessous', 'warn');
+          dispatch({ type: 'START_SESSION', format, playerIds: yes, animationId: an.id });
+          toast(`Animation démarrée avec ${yes.length} joueurs`);
+        }}
+      />
+      <details className="mt-3 rounded-2xl bg-white p-3 shadow-card">
+        <summary className="cursor-pointer font-semibold text-court-800">📅 Programmer une nouvelle animation</summary>
+        <p className="mb-2 mt-2 text-sm text-ink-soft">Les joueurs du tournoi reçoivent une notification et confirment leur présence. L’animation apparaît dans l’agenda.</p>
+        <PlanAnimation />
+      </details>
+
+      <SectionTitle>Démarrer maintenant</SectionTitle>
       <SectionTitle>1. Format</SectionTitle>
       <FormatToggle value={format} onChange={setFormat} />
       <SectionTitle>2. Joueurs présents</SectionTitle>
       <PlayerPicker selected={ids} onChange={setIds} />
-      <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+72px)] z-10 mt-4">
+      <div className={cx(ids.length >= 2 && 'sticky bottom-[calc(env(safe-area-inset-bottom)+72px)] z-10', 'mt-4')}>
         <Button full variant="ball" className="shadow-lift" disabled={ids.length < 2} onClick={() => { dispatch({ type: 'START_SESSION', format, playerIds: ids }); toast('Animation démarrée'); }}>
           <IconBolt size={18} /> Démarrer avec {ids.length} joueur{ids.length > 1 ? 's' : ''}
         </Button>

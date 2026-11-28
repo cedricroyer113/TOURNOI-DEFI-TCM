@@ -2,11 +2,12 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { enablePush, isIos, isStandalone, pushStatus } from './push';
 import { useStore } from './store';
+import { unreadCounts } from './Messages';
 import { useUi } from './uiStore';
 import type { NotifType, Tab } from './types';
 import { fmtAgo } from './format';
 import {
-  Ball, IconAlert, IconBell, IconChat, IconCalendar, IconCheck, IconHome, IconMegaphone, IconRackets, IconSearch, IconTrophy, IconUser, IconWifiOff,
+  Ball, IconAlert, IconBell, IconChat, IconCalendar, IconCheck, IconHome, IconMegaphone, IconRackets, IconBolt, IconSearch, IconShield, IconTrophy, IconUser, IconWifiOff,
 } from './Icons';
 import { Sheet, cx } from './ui';
 
@@ -14,7 +15,8 @@ export function Header() {
   const { state } = useStore();
   const { setNotifOpen, go, openChat } = useUi();
   const unread = state.notifications.filter((n) => n.userId === state.currentUserId && !n.read).length;
-  const unreadMsg = state.messages.filter((m) => m.toId === state.currentUserId && !m.readAt).length;
+  const { me } = useStore();
+  const unreadMsg = unreadCounts(state, me).total;
   return (
     <header className="sticky top-0 z-30 bg-court-800 pt-[env(safe-area-inset-top)] text-white shadow-md">
       <div className="mx-auto flex h-14 max-w-lg items-center gap-2.5 px-4">
@@ -150,6 +152,8 @@ export function Toasts() {
 const notifIcon: Record<NotifType, typeof IconBell> = {
   challenge_received: IconRackets,
   looking: IconSearch,
+  admin_match: IconShield,
+  animation: IconBolt,
   challenge_answered: IconRackets,
   date_proposed: IconCalendar,
   match_confirmed: IconCheck,
@@ -255,7 +259,7 @@ export function LiveAlerts() {
   useEffect(() => {
     const ids = [
       ...state.notifications.filter((n) => n.userId === me && !n.read).map((n) => `n${n.id}`),
-      ...state.messages.filter((m) => m.toId === me && !m.readAt).map((m) => `m${m.id}`),
+      ...state.messages.filter((m) => m.fromId !== me && ((!m.channel && m.toId === me && !m.readAt) || (m.channel && !state.channelReads[m.channel]?.muted))).map((m) => `m${m.id}`),
     ];
     if (!seen.current) { seen.current = new Set(ids); return; }
     const fresh = ids.filter((id) => !seen.current!.has(id));
@@ -267,8 +271,8 @@ export function LiveAlerts() {
       if (n) toast(`🔔 ${n.title}`, 'info');
     } else {
       const m = state.messages.find((x) => `m${x.id}` === last);
-      if (m) toast(`💬 ${player(m.fromId)?.firstName ?? 'Message'} : ${m.body.slice(0, 60)}`, 'info');
+      if (m) toast(`${m.channel === 'club' ? '👥' : m.channel ? '🛡️' : '💬'} ${player(m.fromId)?.firstName ?? 'Message'} : ${m.body.slice(0, 60)}`, 'info');
     }
-  }, [state.notifications, state.messages, me, player, toast]);
+  }, [state.notifications, state.messages, state.channelReads, me, player, toast]);
   return null;
 }
