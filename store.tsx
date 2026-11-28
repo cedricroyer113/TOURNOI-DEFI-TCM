@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { errMsg, supabase } from './supabase';
+import { toDay } from './tournament';
 import { allGroups, groupOf, inGroup, inTournament, isPlayable, ordinal, participantsLabel } from './categories';
 import { computeRanking, weekAgo, type RankRow } from './rankingCalc';
 import { winnerOf } from './rules';
@@ -27,6 +28,8 @@ export type Action =
   | { type: 'UNLINK_GOOGLE' }
   | { type: 'SET_FAVS'; favs: string[] }
   | { type: 'SET_AVAILABILITY'; availability: Availability }
+  | { type: 'ADD_LOOKING'; date: string; moment?: string; note?: string }
+  | { type: 'REMOVE_LOOKING'; id: string }
   | { type: 'START_SESSION'; format: 'tb7' | 'tb10'; playerIds: string[] }
   | { type: 'SESSION_PLAYERS'; playerIds: string[] }
   | { type: 'SESSION_FORMAT'; format: 'tb7' | 'tb10' }
@@ -219,6 +222,25 @@ function reducer(s: AppState, a: Action): AppState {
       return { ...s, sessions: s.sessions.map((x) => (x.endedAt ? x : { ...x, endedAt: now() })) };
     case 'SET_AVAILABILITY':
       return { ...s, players: s.players.map((p) => (p.id === me ? { ...p, availability: { ...a.availability, updatedAt: now() } } : p)) };
+    case 'ADD_LOOKING': {
+      const meP = s.players.find((p) => p.id === me);
+      if (!meP) return s;
+      const today = toDay(new Date());
+      const item = { id: uid('l'), date: a.date, moment: a.moment, note: a.note, createdAt: now() };
+      const list = [...(meP.lookingFor ?? []).filter((l) => l.date >= today), item].slice(-3);
+      let st: AppState = { ...s, players: s.players.map((p) => (p.id === me ? { ...p, lookingFor: list } : p)) };
+      // On prévient les joueurs du tournoi qui sont dispo ce jour-là (ou à ce moment-là).
+      const when = `${a.date === today ? 'aujourd’hui' : new Date(`${a.date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${a.moment ? ` (${({ matin: 'matin', aprem: 'après-midi', soir: 'soir' } as Record<string, string>)[a.moment] ?? a.moment})` : ''}`;
+      for (const p of s.players) {
+        if (p.id === me || !isPlayable(p) || !inTournament(p, s.settings)) continue;
+        const dates = p.availability?.dates ?? {};
+        const free = Object.keys(dates).some((k) => k.startsWith(`${a.date}|`) && (!a.moment || k === `${a.date}|${a.moment}`));
+        if (free) st = { ...st, notifications: notify(st, p.id, 'looking', `🔎 ${meP.firstName} cherche un match`, `${meP.firstName} ${meP.lastName} veut jouer ${when}, et tu es dispo !${a.note ? ` « ${a.note} »` : ''}`, 'challenges') };
+      }
+      return st;
+    }
+    case 'REMOVE_LOOKING':
+      return { ...s, players: s.players.map((p) => (p.id === me ? { ...p, lookingFor: (p.lookingFor ?? []).filter((l) => l.id !== a.id) } : p)) };
     case 'SET_FAVS':
       return { ...s, players: s.players.map((p) => (p.id === me ? { ...p, favRankings: a.favs } : p)) };
     case 'LOGOUT':

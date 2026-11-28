@@ -1,4 +1,4 @@
-# Tournoi Défi TCM · v1.2.0
+# Tournoi Défi TCM · v1.3.0
 
 PWA du tournoi défi du Tennis Club de Montigny-lès-Cormeilles. Les données sont **partagées en temps réel** entre tous les téléphones grâce à Supabase. **Mise en service : voir `REPRISE.md`.**
 
@@ -24,7 +24,9 @@ npm run preview    # sert dist/ sur http://localhost:4173
 - **Inscription :** sur l'écran de connexion, le joueur touche « Je m'inscris » et **choisit son code** à 6 chiffres. L'admin valide l'inscription dans Admin → Joueurs.
 - **Connexion :** le joueur tape son prénom, se choisit dans la liste, puis tape son code. Il peut changer son code dans Profil.
 - **Administrateur :** il gère le tournoi mais ne joue pas. Il n'apparaît ni dans les matchs ni dans les classements.
-- **Disponibilités :** chaque joueur indique ses créneaux dans Profil. Dans Défis, on peut voir qui est dispo aujourd'hui.
+- **Disponibilités :** chaque joueur coche ses créneaux datés pour tout le tournoi dans Profil (avec une précision possible). Dans Défis → « Qui est dispo ? », on choisit le jour et le moment.
+- **Je cherche un match :** une annonce pour aujourd'hui ou plus tard. Les joueurs dispos ce jour-là sont prévenus.
+- **Notifications push :** dans Profil → Notifications. Il faut aussi déployer la fonction `push` (voir `REPRISE.md`).
 - **Messages (💬) :** on écrit à l'admin, ou à un joueur avec qui on a un défi. L'admin peut lire les conversations (modération).
 - **Participants :** pour chaque tournoi, l'admin peut le réserver à certaines catégories (ex. jeunes) et/ou à un genre (ex. filles), dans Admin → Tournoi.
 - Google (facultatif) : il faut d'abord l'activer (voir `REPRISE.md`).
@@ -60,6 +62,7 @@ Tous les fichiers sont à la racine du dépôt :
 - la logique : `categories`, `levels`, `fairplay`, `rankingCalc`, `rules`, `tournament`, `code`, `format` et `dispo` (.ts) ;
 - les données : `store.tsx` (état synchronisé avec Supabase) et `uiStore.tsx` (navigation, toast) ;
 - la connexion : `config.ts` (adresse et clé publique Supabase, Google oui/non) et `supabase.ts` ;
-- la base : `schema.sql`, à coller dans Supabase → SQL Editor.
+- la base : `schema.sql`, à coller dans Supabase → SQL Editor ;
+- les notifications : `sw.js` (service worker), `push.ts`, et `fonction-push.ts` (fonction Supabase à coller, exclue de la construction de l'appli).
 
 Voir `TESTS.md` pour les tests, `REPRISE.md` pour reprendre le projet et `CHANGELOG.md` pour l'historique.

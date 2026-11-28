@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useStore } from './store';
 import { useUi } from './uiStore';
 import { groupOf, inGroup } from './categories';
-import { commonSlots, slotLabel, todayMoments } from './dispo';
+import { MOMENTS, commonSlots, dayLabel, momentsOn, momentsText, slotLabel, today, tournamentDays } from './dispo';
+import { LookingButton, LookingList } from './Looking';
 import { ChallengeCard, useBlocker } from './Challenge';
 import { IconRackets, IconSearch } from './Icons';
 import { Avatar, Empty, Segmented, SectionTitle, cx, inputCls } from './ui';
@@ -17,7 +18,10 @@ export function Challenges() {
   const [view, setView] = useState<View>(() => (state.challenges.some((c) => c.toId === id && c.status === 'pending') ? 'received' : 'new'));
   const [q, setQ] = useState('');
   const [grp, setGrp] = useState('all');
-  const [dispoToday, setDispoToday] = useState(false);
+  /** Filtre « dispo ce jour-là » (null = pas de filtre) et moment de la journée. */
+  const [day, setDay] = useState<string | null>(null);
+  const [moment, setMoment] = useState('');
+  const days = tournamentDays(state.settings);
 
   const received = state.challenges.filter((c) => c.toId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const sent = state.challenges.filter((c) => c.fromId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -30,7 +34,7 @@ export function Challenges() {
     // L'administrateur ne joue pas : il n'apparaît jamais dans la liste.
     if (!p || p.isAdmin) return false;
     if (grp !== 'all' && !inGroup(p, grp)) return false;
-    if (dispoToday && todayMoments(p).length === 0) return false;
+    if (day && !momentsOn(p, day, s).some((x) => !moment || x.moment === moment)) return false;
     return !q || `${p.firstName} ${p.lastName}`.toLowerCase().includes(q.toLowerCase());
   });
 
@@ -81,14 +85,30 @@ export function Challenges() {
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              aria-pressed={dispoToday}
-              onClick={() => setDispoToday((v) => !v)}
-              className={cx('mt-2 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold ring-1', dispoToday ? 'bg-court-700 text-white ring-court-700' : 'bg-white text-court-800 ring-court-200')}
-            >
-              🟢 {dispoToday ? 'Dispos aujourd’hui seulement' : 'Voir qui est dispo aujourd’hui'}
-            </button>
+            <LookingButton />
+            <LookingList />
+            <div className="mt-3 rounded-2xl bg-white p-3 shadow-card">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">🟢 Qui est dispo ?</p>
+              <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Jour de disponibilité">
+                <button type="button" aria-pressed={day === null} onClick={() => setDay(null)} className={cx('min-h-[40px] shrink-0 rounded-full px-3 text-sm font-semibold ring-1', day === null ? 'bg-court-800 text-white ring-court-800' : 'bg-white text-ink-soft ring-court-200')}>
+                  Tous les joueurs
+                </button>
+                {days.slice(0, 21).map((d) => (
+                  <button key={d} type="button" aria-pressed={day === d} onClick={() => setDay(d)} className={cx('min-h-[40px] shrink-0 rounded-full px-3 text-sm font-semibold capitalize ring-1', day === d ? 'bg-court-700 text-white ring-court-700' : 'bg-white text-ink-soft ring-court-200')}>
+                    {dayLabel(d)}
+                  </button>
+                ))}
+              </div>
+              {day && (
+                <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label="Moment de la journée">
+                  {([['', 'Toute la journée'], ...MOMENTS] as const).map(([m, l]) => (
+                    <button key={m || 'all'} type="button" aria-pressed={moment === m} onClick={() => setMoment(m)} className={cx('min-h-[38px] rounded-lg px-1 text-xs font-semibold ring-1', moment === m ? 'bg-court-700 text-white ring-court-700' : 'bg-white text-ink-soft ring-court-200')}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <p className="mt-2 text-xs text-ink-mute">
               Tu peux défier n’importe quel joueur{s.maxRankGap !== null ? ` à ${s.maxRankGap} places max` : ''} · {s.maxActive} défis/matchs en cours max
               {s.rematchDelayDays ? ` · ${s.rematchDelayDays} j avant une revanche` : ''}
@@ -104,11 +124,11 @@ export function Challenges() {
                       <span className="min-w-0">
                         <span className="block truncate font-semibold">{p.firstName} {p.lastName}</span>
                         <span className="block truncate text-xs text-ink-mute">{reason ?? `${groupOf(p)} · ${r.points} pts · ${r.wins}V ${r.losses}D`}</span>
-                        {todayMoments(p).length > 0 && (
-                          <span className="block truncate text-xs font-semibold text-court-700">🟢 Dispo aujourd’hui : {todayMoments(p).join(', ').toLowerCase()}</span>
+                        {momentsOn(p, day ?? today(), s).length > 0 && (
+                          <span className="block truncate text-xs font-semibold text-court-700">🟢 Dispo {dayLabel(day ?? today())} : {momentsText(momentsOn(p, day ?? today(), s))}</span>
                         )}
-                        {commonSlots(p, me).length > 0 && !todayMoments(p).length && (
-                          <span className="block truncate text-xs text-ink-soft">En commun : {commonSlots(p, me).slice(0, 3).map(slotLabel).join(', ')}</span>
+                        {!momentsOn(p, day ?? today(), s).length && commonSlots(p, me, s).length > 0 && (
+                          <span className="block truncate text-xs text-ink-soft">En commun : {commonSlots(p, me, s).slice(0, 3).map(slotLabel).join(', ')}</span>
                         )}
                       </span>
                     </button>
@@ -124,7 +144,7 @@ export function Challenges() {
                 );
               })}
             </ul>
-            {candidates.length === 0 && <Empty>{dispoToday ? 'Personne n’a indiqué être dispo aujourd’hui.' : 'Aucun joueur trouvé.'}</Empty>}
+            {candidates.length === 0 && <Empty>{day ? `Personne n’a indiqué être dispo ${dayLabel(day)}${moment ? ` (${MOMENTS.find((x) => x[0] === moment)?.[1].toLowerCase()})` : ''}.` : 'Aucun joueur trouvé.'}</Empty>}
           </>
         )}
         {view === 'received' && groupsOf(received)}

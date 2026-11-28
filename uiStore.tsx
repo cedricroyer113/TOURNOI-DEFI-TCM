@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Screen } from './types';
 
 interface Toast {
@@ -27,12 +27,20 @@ interface UiCtx {
 const Ctx = createContext<UiCtx | null>(null);
 
 export function UiProvider({ children }: { children: ReactNode }) {
-  const [screen, setScreen] = useState<Screen>('home');
+  // Ouverture depuis une notification push : ./?go=challenges ou ./?go=messages&chat=<joueur>
+  const initial = (() => {
+    const q = new URLSearchParams(window.location.search);
+    const go = q.get('go') as Screen | null;
+    const chat = q.get('chat');
+    if (go) window.history.replaceState(null, '', window.location.pathname);
+    return { go, chat };
+  })();
+  const [screen, setScreen] = useState<Screen>(() => (initial.go && ['home', 'ranking', 'challenges', 'matches', 'profile', 'admin', 'messages'].includes(initial.go) ? initial.go : 'home'));
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [playerSheet, openPlayer] = useState<string | null>(null);
   const [compose, openCompose] = useState<string | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [chat, setChat] = useState<[string, string] | null>(null);
+  const [chat, setChat] = useState<[string, string] | null>(() => (initial.chat ? ['', initial.chat] : null));
 
   const go = useCallback((s: Screen) => {
     setScreen(s);
@@ -43,6 +51,20 @@ export function UiProvider({ children }: { children: ReactNode }) {
     setChat(pair);
     setScreen('messages');
     window.scrollTo({ top: 0 });
+  }, []);
+
+  // Notification touchée alors que l'appli est déjà ouverte.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMsg = (e: MessageEvent) => {
+      if (e.data?.type !== 'open') return;
+      const q = new URL(e.data.url).searchParams;
+      const go = q.get('go') as Screen | null;
+      if (q.get('chat')) setChat(['', q.get('chat')!]);
+      if (go) setScreen(go);
+    };
+    navigator.serviceWorker.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg);
   }, []);
 
   const toast = useCallback((text: string, tone: Toast['tone'] = 'ok') => {

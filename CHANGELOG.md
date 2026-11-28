@@ -1,5 +1,29 @@
 # Historique des versions
 
+## v1.3.0 — 28/11/2026
+- **Disponibilités datées sur toute la durée du tournoi :**
+  - chaque jour restant × matin / après-midi / soir ;
+  - précision par créneau (bouton ✎, ex. « après 18 h ») en plus de la précision générale ;
+  - bouton « Répéter ma 1re semaine sur tout le tournoi ».
+  - Les anciennes dispos « par semaine » de la v1.2 sont converties automatiquement.
+- **« Qui est dispo ? »** dans Défis : choix du jour (aujourd'hui, demain, ou n'importe quel jour du tournoi) et du moment (matin, après-midi, soir).
+- **« Je cherche un match » :**
+  - un joueur publie une annonce pour aujourd'hui ou plus tard (jour, moment, précision) ;
+  - l'annonce s'affiche sur l'accueil et dans Défis avec un bouton « Défier » ;
+  - les joueurs dispos ce jour-là reçoivent une notification. Les annonces passées disparaissent toutes seules.
+- **Notifications push sur le téléphone :**
+  - défis, dates, scores, litiges, annonces, recherches de match et messages arrivent même appli fermée ;
+  - toucher la notification ouvre directement le bon écran ;
+  - activation dans Profil → Notifications, ou par le bandeau de l'accueil ;
+  - sur iPhone, l'appli doit d'abord être ajoutée à l'écran d'accueil (iOS 16.4 ou plus récent).
+- **Dans l'appli :** un petit message s'affiche dès qu'une notification ou un message arrive.
+- Nouveaux fichiers :
+  - `sw.js` : service worker ;
+  - `push.ts` : abonnement ;
+  - `fonction-push.ts` : fonction Supabase à coller ;
+  - `Looking.tsx` : recherche de match.
+- Base `schema.sql` v1.3 : table `push_subscriptions`, envoi automatique via `pg_net` et la fonction `push`. Le script se relance sans perte.
+
 ## v1.2.0 — 27/11/2026
 - **L'admin n'apparaît plus du tout dans la liste des joueurs à défier.** Le message de démo « 🧪 » oublié dans Défis → Envoyés est retiré.
 - **Disponibilités :**

@@ -33,7 +33,8 @@ function fmtTime(iso: string) {
 
 export function Messages() {
   const { chat } = useUi();
-  return chat ? <Thread a={chat[0]} b={chat[1]} /> : <Conversations />;
+  const { me } = useStore();
+  return chat ? <Thread a={chat[0] || me.id} b={chat[1]} /> : <Conversations />;
 }
 
 /** Liste des conversations. */

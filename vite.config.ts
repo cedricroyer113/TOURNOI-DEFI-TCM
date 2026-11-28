@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 // Version « sans dossiers » : tous les fichiers sont à la racine du dépôt.
 // Ce petit module copie le manifeste et les icônes dans le site final.
-const STATIC = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const STATIC = ['sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 function staticFiles(): Plugin {
   return {
     name: 'tcm-static-files',

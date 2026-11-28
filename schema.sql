@@ -1,5 +1,5 @@
 -- =====================================================================
--- TOURNOI DÉFI TCM — base de données Supabase (v1.2)
+-- TOURNOI DÉFI TCM — base de données Supabase (v1.3)
 -- À coller en entier dans Supabase → SQL Editor → New query → Run.
 -- On peut le relancer sans risque : il ne supprime aucune donnée.
 -- =====================================================================
@@ -168,7 +168,7 @@ create policy messages_delete on public.messages for delete to authenticated usi
 -- ---------------------------------------------------------------------
 -- Garde-fous
 -- ---------------------------------------------------------------------
--- Un joueur (non admin) ne peut changer de sa fiche que ses classements suivis, son compte Google et ses disponibilités.
+-- Un joueur (non admin) ne peut changer de sa fiche que ses classements suivis, son compte Google, ses disponibilités et ses recherches de match.
 create or replace function tcm_private.players_guard() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -178,8 +178,8 @@ begin
   new.is_admin := old.is_admin;
   new.auth_user_id := old.auth_user_id;
   new.approved := old.approved;
-  new.data := (old.data - 'favRankings' - 'google' - 'availability')
-    || coalesce((select jsonb_object_agg(k, v) from jsonb_each(new.data) as e(k, v) where k in ('favRankings', 'google', 'availability')), '{}'::jsonb);
+  new.data := (old.data - 'favRankings' - 'google' - 'availability' - 'lookingFor')
+    || coalesce((select jsonb_object_agg(k, v) from jsonb_each(new.data) as e(k, v) where k in ('favRankings', 'google', 'availability', 'lookingFor')), '{}'::jsonb);
   return new;
 end $$;
 drop trigger if exists players_guard on public.players;
@@ -453,4 +453,114 @@ begin
   end loop;
 end $$;
 
-select 'Base Tournoi Défi TCM v1.2 prête ✅' as resultat;
+
+-- ---------------------------------------------------------------------
+-- v1.3 : notifications push sur le téléphone
+-- Chaque nouvelle notification (ou nouveau message) appelle la fonction « push »,
+-- qui l'envoie sur les téléphones du destinataire.
+-- ---------------------------------------------------------------------
+create extension if not exists pg_net;
+
+create table if not exists public.push_subscriptions (
+  endpoint text primary key,
+  player_id text not null references public.players(id) on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.push_subscriptions enable row level security;
+revoke all on public.push_subscriptions from anon, authenticated;
+
+create table if not exists tcm_private.push_config (
+  id int primary key default 1 check (id = 1),
+  vapid_public text not null, vapid_private text not null, vapid_subject text not null,
+  function_url text not null, anon_key text not null
+);
+insert into tcm_private.push_config (id, vapid_public, vapid_private, vapid_subject, function_url, anon_key)
+values (1, 'BLGS39v37aSgNfKOgZkO1mo5M-WLEh5O46AQII68lECtw3FN0GBhKpD6e4GQcH0uofcoHxT0sh02QJW6cnmRWCY', 'Y7D1ETjtvFafJEd55Wa7V36rEZL4oMYCJf_QjluwyCM', 'mailto:tournoi-defi-tcm@example.org',
+  'https://tywkhnlltdbhwtqokuzg.supabase.co/functions/v1/push', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR5d2tobmxsdGRiaHd0cW9rdXpnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3NDc0MTAsImV4cCI6MjExMTMyMzQxMH0.-exJB3DzwNFFpIAG0V1k_qGjZgHIBPTntn5A3LQdgJ8')
+on conflict (id) do nothing;
+
+create table if not exists tcm_private.push_sent (kind text, item_id text, sent_at timestamptz not null default now(), primary key (kind, item_id));
+
+-- Le téléphone du joueur connecté s'abonne (ou se désabonne) aux notifications.
+create or replace function public.save_push_subscription(endpoint text, p256dh text, auth text) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare me text := public.my_player_id();
+begin
+  if me is null then raise exception 'Connecte-toi d’abord'; end if;
+  delete from public.push_subscriptions s where s.endpoint = save_push_subscription.endpoint;
+  insert into public.push_subscriptions (endpoint, player_id, p256dh, auth) values (endpoint, me, p256dh, auth);
+end $$;
+
+create or replace function public.delete_push_subscription(endpoint text) returns void
+language sql volatile security definer set search_path = '' as $$
+  delete from public.push_subscriptions s where s.endpoint = delete_push_subscription.endpoint and s.player_id = public.my_player_id()
+$$;
+
+create or replace function public.has_push_subscription(endpoint text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.push_subscriptions s where s.endpoint = has_push_subscription.endpoint and s.player_id = public.my_player_id())
+$$;
+
+-- Utilisé seulement par la fonction « push » (clé service) : contenu à envoyer + abonnements du destinataire.
+create or replace function public.push_payload(kind text, item_id text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare uid text; t text; b text; u text; tg text; inserted int; cfg record;
+begin
+  insert into tcm_private.push_sent (kind, item_id) values (kind, item_id) on conflict do nothing;
+  get diagnostics inserted = row_count;
+  if inserted = 0 then return null; end if;  -- déjà envoyé
+  if kind = 'notif' then
+    select n.data->>'userId', n.data->>'title', n.data->>'body', coalesce(n.data->>'target', 'home')
+      into uid, t, b, u from public.notifications n where n.id = item_id and n.created_at > now() - interval '10 minutes';
+    tg := 'notif-' || item_id;
+    u := './?go=' || u;
+  elsif kind = 'msg' then
+    select m.to_id, '💬 ' || coalesce(p.data->>'firstName', 'Message'), left(m.body, 140), './?go=messages&chat=' || m.from_id
+      into uid, t, b, u from public.messages m join public.players p on p.id = m.from_id
+      where m.id::text = item_id and m.created_at > now() - interval '10 minutes';
+    tg := 'msg-' || coalesce(uid, '');
+  end if;
+  if uid is null then return null; end if;
+  select * into cfg from tcm_private.push_config where id = 1;
+  return jsonb_build_object('title', t, 'body', b, 'url', u, 'tag', tg,
+    'vapid', jsonb_build_object('public', cfg.vapid_public, 'private', cfg.vapid_private, 'subject', cfg.vapid_subject),
+    'subs', coalesce((select jsonb_agg(jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth))
+                      from public.push_subscriptions s where s.player_id = uid), '[]'::jsonb));
+end $$;
+
+create or replace function public.push_gone(endpoint text) returns void
+language sql volatile security definer set search_path = '' as $$
+  delete from public.push_subscriptions s where s.endpoint = push_gone.endpoint
+$$;
+
+-- Déclencheur : prévient la fonction « push » (sans jamais bloquer l'enregistrement).
+create or replace function tcm_private.ping_push() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare cfg record;
+begin
+  select * into cfg from tcm_private.push_config where id = 1;
+  if cfg is null then return new; end if;
+  begin
+    perform net.http_post(
+      url := cfg.function_url,
+      body := jsonb_build_object('kind', tg_argv[0], 'id', new.id::text),
+      headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || cfg.anon_key, 'apikey', cfg.anon_key)
+    );
+  exception when others then null;
+  end;
+  return new;
+end $$;
+drop trigger if exists push_notif on public.notifications;
+create trigger push_notif after insert on public.notifications for each row execute function tcm_private.ping_push('notif');
+drop trigger if exists push_msg on public.messages;
+create trigger push_msg after insert on public.messages for each row execute function tcm_private.ping_push('msg');
+
+revoke all on function public.save_push_subscription(text, text, text), public.delete_push_subscription(text), public.has_push_subscription(text),
+  public.push_payload(text, text), public.push_gone(text) from public, anon, authenticated;
+grant execute on function public.save_push_subscription(text, text, text), public.delete_push_subscription(text), public.has_push_subscription(text) to authenticated;
+grant execute on function public.push_payload(text, text), public.push_gone(text) to service_role;
+revoke all on all functions in schema tcm_private from public, anon, authenticated;
+
+select 'Base Tournoi Défi TCM v1.3 prête ✅' as resultat;

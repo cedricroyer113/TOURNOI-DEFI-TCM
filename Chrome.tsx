@@ -1,11 +1,12 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { enablePush, isIos, isStandalone, pushStatus } from './push';
 import { useStore } from './store';
 import { useUi } from './uiStore';
 import type { NotifType, Tab } from './types';
 import { fmtAgo } from './format';
 import {
-  Ball, IconAlert, IconBell, IconChat, IconCalendar, IconCheck, IconHome, IconMegaphone, IconRackets, IconTrophy, IconUser, IconWifiOff,
+  Ball, IconAlert, IconBell, IconChat, IconCalendar, IconCheck, IconHome, IconMegaphone, IconRackets, IconSearch, IconTrophy, IconUser, IconWifiOff,
 } from './Icons';
 import { Sheet, cx } from './ui';
 
@@ -148,6 +149,7 @@ export function Toasts() {
 
 const notifIcon: Record<NotifType, typeof IconBell> = {
   challenge_received: IconRackets,
+  looking: IconSearch,
   challenge_answered: IconRackets,
   date_proposed: IconCalendar,
   match_confirmed: IconCheck,
@@ -204,4 +206,69 @@ export function NotificationCenter() {
       </ul>
     </Sheet>
   );
+}
+
+/** Petit bandeau sur l'accueil pour activer les notifications push (une fois). */
+export function PushBanner() {
+  const { toast } = useUi();
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    let hidden = false;
+    try { hidden = localStorage.getItem('tcm-push-banner') === 'non'; } catch { /* ignore */ }
+    if (hidden) return;
+    void pushStatus().then((st) => setShow(st === 'off' || (st === 'unsupported' && isIos() && !isStandalone())));
+  }, []);
+  if (!show) return null;
+  const hide = () => { try { localStorage.setItem('tcm-push-banner', 'non'); } catch { /* ignore */ } setShow(false); };
+  const iosHint = isIos() && !isStandalone();
+  return (
+    <div className="mt-3 rounded-2xl bg-white p-3 shadow-card">
+      <p className="font-semibold text-court-900">🔔 Être prévenu sur ton téléphone ?</p>
+      <p className="mt-0.5 text-sm text-ink-soft">
+        {iosHint ? 'Sur iPhone, ajoute d’abord l’appli à l’écran d’accueil (Partager → Sur l’écran d’accueil), puis ouvre-la depuis son icône.' : 'Nouveau défi, date proposée, score à confirmer, message… même quand l’appli est fermée.'}
+      </p>
+      <div className="mt-2 flex gap-2">
+        <button onClick={hide} className="min-h-[40px] flex-1 rounded-xl bg-mist text-sm font-semibold text-ink-soft">Plus tard</button>
+        {!iosHint && (
+          <button
+            onClick={async () => {
+              const err = await enablePush();
+              if (err) toast(err, 'warn');
+              else { toast('Notifications activées 🔔'); setShow(false); }
+            }}
+            className="min-h-[40px] flex-[2] rounded-xl bg-ball text-sm font-bold text-court-950"
+          >
+            Activer les notifications
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Dans l'appli : petit message dès qu'une nouvelle notification ou un nouveau message arrive. */
+export function LiveAlerts() {
+  const { state, player } = useStore();
+  const { toast } = useUi();
+  const seen = useRef<Set<string> | null>(null);
+  const me = state.currentUserId;
+  useEffect(() => {
+    const ids = [
+      ...state.notifications.filter((n) => n.userId === me && !n.read).map((n) => `n${n.id}`),
+      ...state.messages.filter((m) => m.toId === me && !m.readAt).map((m) => `m${m.id}`),
+    ];
+    if (!seen.current) { seen.current = new Set(ids); return; }
+    const fresh = ids.filter((id) => !seen.current!.has(id));
+    fresh.forEach((id) => seen.current!.add(id));
+    if (!fresh.length) return;
+    const last = fresh[fresh.length - 1];
+    if (last.startsWith('n')) {
+      const n = state.notifications.find((x) => `n${x.id}` === last);
+      if (n) toast(`🔔 ${n.title}`, 'info');
+    } else {
+      const m = state.messages.find((x) => `m${x.id}` === last);
+      if (m) toast(`💬 ${player(m.fromId)?.firstName ?? 'Message'} : ${m.body.slice(0, 60)}`, 'info');
+    }
+  }, [state.notifications, state.messages, me, player, toast]);
+  return null;
 }

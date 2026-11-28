@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { ChallengeComposer, PlayerSheet } from './Challenge';
-import { BottomNav, Header, NotificationCenter, Toasts } from './Chrome';
+import { BottomNav, Header, LiveAlerts, NotificationCenter, Toasts } from './Chrome';
 import { Login, Pending } from './Login';
 import { Ball } from './Icons';
 import { Admin } from './Admin';
@@ -67,6 +67,7 @@ function Shell() {
       <PlayerSheet />
       <ChallengeComposer />
       <NotificationCenter />
+      <LiveAlerts />
       <Toasts />
     </>
   );

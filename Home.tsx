@@ -1,5 +1,7 @@
 import { useStore } from './store';
 import { useUi } from './uiStore';
+import { LookingList } from './Looking';
+import { PushBanner } from './Chrome';
 import { fmtAgo, fmtScore, fullName } from './format';
 import { favsOf, generalsOf, groupOf, inTournament, ordinal, participantsLabel } from './categories';
 import { IconAlert, IconCalendar, IconChevron, IconMegaphone, IconRackets, IconTrophy } from './Icons';
@@ -139,6 +141,7 @@ export function Home() {
         </button>
       )}
       <HeroCard />
+      <PushBanner />
       {!me.isAdmin && !inTournament(me, state.settings) && (
         <p className="mt-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
           <b>Ce tournoi est réservé : {participantsLabel(state.settings, state.categories)}.</b> Tu ne joues pas celui-ci, mais tu peux suivre les classements. Rendez-vous au prochain tournoi !
@@ -177,6 +180,8 @@ export function Home() {
           </div>
         </div>
       ))}
+
+      <div className="mt-4"><LookingList compact /></div>
 
       {!me.isAdmin && (
         <>

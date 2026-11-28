@@ -31,13 +31,27 @@ export interface Player {
   pending?: boolean;
   /** Disponibilités habituelles pour jouer. */
   availability?: Availability;
+  /** Recherches de match publiées par le joueur. */
+  lookingFor?: LookingFor[];
 }
 
-/** Disponibilités : créneaux de la semaine, ex. « mer-soir », plus une note libre. */
+/** Disponibilités datées pour le tournoi : { "2026-11-29|soir": "précision" }, plus une précision générale. */
 export interface Availability {
-  slots: string[];
+  dates?: Record<string, string>;
+  /** Ancien format (v1.2) : créneaux de la semaine « mer-soir ». */
+  slots?: string[];
   note?: string;
   updatedAt?: string;
+}
+
+/** « Je cherche un match » : un joueur annonce qu'il veut jouer tel jour. */
+export interface LookingFor {
+  id: string;
+  date: string;
+  /** matin / aprem / soir, ou absent = peu importe. */
+  moment?: string;
+  note?: string;
+  createdAt: string;
 }
 
 /** Message privé entre deux joueurs (ou avec l'admin). */
@@ -172,7 +186,8 @@ export type NotifType =
   | 'ranking_changed'
   | 'announcement'
   | 'dispute'
-  | 'account';
+  | 'account'
+  | 'looking';
 
 export interface Notif {
   id: string;

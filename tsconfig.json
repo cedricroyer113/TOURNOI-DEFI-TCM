@@ -14,5 +14,5 @@
     "resolveJsonModule": true
   },
   "include": ["*.ts", "*.tsx"],
-  "exclude": ["vite.config.ts"]
+  "exclude": ["vite.config.ts", "fonction-push.ts"]
 }

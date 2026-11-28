@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useStore } from './store';
-import { commonSlots, slotLabel, slotsOf } from './dispo';
-import { DispoGrid } from './Dispo';
+import { commonSlots, datesOf, hasFutureDispo, slotLabel } from './dispo';
+import { DispoList } from './Dispo';
 import { canMessage } from './Messages';
 import { useUi } from './uiStore';
 import type { Challenge, HandicapPick, MatchFormat } from './types';
@@ -96,14 +96,14 @@ export function PlayerSheet() {
           {!p.isAdmin && (
             <div className="mt-4">
               <p className="mb-1 text-xs font-semibold uppercase text-ink-mute">Disponibilités</p>
-              {slotsOf(p).length ? (
+              {hasFutureDispo(p, state.settings) ? (
                 <>
-                  <DispoGrid slots={slotsOf(p)} highlight={p.id !== me ? commonSlots(p, player(me)) : []} />
+                  <DispoList dates={datesOf(p, state.settings)} highlight={p.id !== me ? commonSlots(p, player(me), state.settings) : []} />
                   {p.availability?.note && <p className="mt-1 text-sm italic text-ink-soft">« {p.availability.note} »</p>}
                   {p.id !== me && (
                     <p className="mt-1 text-sm text-ink-soft">
-                      {commonSlots(p, player(me)).length
-                        ? <>En commun avec toi (en jaune) : <b className="text-ink">{commonSlots(p, player(me)).map(slotLabel).join(', ')}</b></>
+                      {commonSlots(p, player(me), state.settings).length
+                        ? <>En commun avec toi (en jaune) : <b className="text-ink">{commonSlots(p, player(me), state.settings).slice(0, 4).map(slotLabel).join(', ')}{commonSlots(p, player(me), state.settings).length > 4 ? '…' : ''}</b></>
                         : 'Aucun créneau en commun avec toi pour l’instant.'}
                     </p>
                   )}

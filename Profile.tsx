@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GOOGLE_ENABLED } from './config';
+import { disablePush, enablePush, isIos, isStandalone, pushStatus } from './push';
 import { emailOf, errMsg, supabase } from './supabase';
 import { useStore } from './store';
 import { useUi } from './uiStore';
@@ -8,8 +9,8 @@ import { favsOf, generalsOf, groupOf, ordinal } from './categories';
 import { rankHistory } from './rankingCalc';
 import { GoogleG, IconBell, IconChevron, IconShield } from './Icons';
 import { CODE_LENGTH, codeError } from './code';
-import { sortSlots } from './dispo';
-import { DispoGrid } from './Dispo';
+import { datesOf, sortKey, today } from './dispo';
+import { DispoEditor } from './Dispo';
 import { Avatar, Badge, Button, Card, ConfirmButton, Empty, Field, SectionTitle, Sheet, cx, inputCls } from './ui';
 
 function RankChart({ points, total }: { points: { date: string; position: number }[]; total: number }) {
@@ -49,7 +50,7 @@ function RankChart({ points, total }: { points: { date: string; position: number
 
 export function Profile() {
   const { state, me, rankOf, player, dispatch } = useStore();
-  const { go, toast } = useUi();
+  const { go } = useUi();
   const [codeOpen, setCodeOpen] = useState(false);
   const group = groupOf(me);
   const groupRows = rankOf(group);
@@ -201,26 +202,61 @@ export function Profile() {
         <ChangeCode onDone={() => setCodeOpen(false)} />
       </Sheet>
 
-      <SectionTitle>Réglages</SectionTitle>
-      <Card>
-        <label className="flex items-center gap-3">
-          <IconBell className="text-court-700" />
-          <span className="flex-1">
-            <span className="block font-semibold">Notifications push</span>
-            <span className="block text-xs text-ink-mute">Arrivent dans une prochaine version (en attendant : la cloche en haut)</span>
-          </span>
-          <input
-            id="push-toggle"
-            type="checkbox"
-            className="h-6 w-11 cursor-pointer appearance-none rounded-full bg-gray-300 transition before:block before:h-5 before:w-5 before:translate-x-0.5 before:rounded-full before:bg-white before:transition checked:bg-court-600 checked:before:translate-x-[22px]"
-            checked={state.pushEnabled}
-            onChange={(e) => { dispatch({ type: 'SET_PUSH', on: e.target.checked }); toast(e.target.checked ? 'C’est noté : tu seras prévenu dès que les notifications arrivent' : 'Notifications désactivées', 'info'); }}
-          />
-        </label>
-      </Card>
+      <SectionTitle>Notifications</SectionTitle>
+      <PushCard />
 
-      <p className="mt-6 text-center text-xs text-ink-mute">Tournoi Défi TCM · v1.2.0</p>
+      <p className="mt-6 text-center text-xs text-ink-mute">Tournoi Défi TCM · v1.3.0</p>
     </div>
+  );
+}
+
+/** Notifications push sur ce téléphone. */
+export function PushCard() {
+  const { toast } = useUi();
+  const [status, setStatus] = useState<'unsupported' | 'denied' | 'on' | 'off' | 'loading'>('loading');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { void pushStatus().then(setStatus); }, []);
+  const ios = isIos() && !isStandalone();
+  const toggle = async () => {
+    setBusy(true);
+    if (status === 'on') {
+      await disablePush();
+      setStatus('off');
+      toast('Notifications coupées sur ce téléphone', 'info');
+    } else {
+      const err = await enablePush();
+      if (err) toast(err, 'warn');
+      else toast('Notifications activées sur ce téléphone 🔔');
+      setStatus(await pushStatus());
+    }
+    setBusy(false);
+  };
+  return (
+    <Card>
+      <div className="flex items-center gap-3">
+        <IconBell className="shrink-0 text-court-700" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Notifications sur ce téléphone</span>
+          <span className="block text-xs text-ink-mute">
+            {status === 'on' && 'Activées : défis, matchs, scores, messages…'}
+            {status === 'off' && 'Pour être prévenu même quand l’appli est fermée'}
+            {status === 'loading' && 'Vérification…'}
+            {status === 'denied' && 'Bloquées par le téléphone : autorise-les dans les réglages, pour cette appli ou ce site.'}
+            {status === 'unsupported' && (ios ? 'Sur iPhone : ajoute d’abord l’appli à l’écran d’accueil (Partager → Sur l’écran d’accueil), puis ouvre-la depuis son icône.' : 'Ce navigateur ne gère pas les notifications.')}
+          </span>
+        </span>
+        <input
+          id="push-toggle"
+          type="checkbox"
+          aria-label="Notifications sur ce téléphone"
+          disabled={busy || status === 'loading' || status === 'unsupported' || status === 'denied'}
+          className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-gray-300 transition before:block before:h-5 before:w-5 before:translate-x-0.5 before:rounded-full before:bg-white before:transition checked:bg-court-600 checked:before:translate-x-[22px] disabled:opacity-50"
+          checked={status === 'on'}
+          onChange={() => void toggle()}
+        />
+      </div>
+      <p className="mt-2 text-xs text-ink-mute">À activer sur chaque téléphone ou tablette. Dans l’appli, la cloche 🔔 et les messages 💬 restent toujours disponibles.</p>
+    </Card>
   );
 }
 
@@ -317,31 +353,31 @@ function ChangeCode({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** Disponibilités du joueur : les autres voient quand il peut jouer. */
+/** Disponibilités du joueur pour toute la durée du tournoi : les autres voient quand il peut jouer. */
 function MyDispo() {
-  const { me, dispatch } = useStore();
+  const { me, state, dispatch } = useStore();
   const { toast } = useUi();
-  const [slots, setSlots] = useState<string[]>(me.availability?.slots ?? []);
+  const [dates, setDates] = useState<Record<string, string>>(() => datesOf(me, state.settings));
   const [note, setNote] = useState(me.availability?.note ?? '');
-  const saved = JSON.stringify([sortSlots(me.availability?.slots ?? []), me.availability?.note ?? '']);
-  const changed = JSON.stringify([sortSlots(slots), note.trim()]) !== saved;
-  const toggle = (k: string) => setSlots((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
+  const clean = (d: Record<string, string>) => Object.fromEntries(Object.entries(d).filter(([k]) => k.split('|')[0] >= today()).map(([k, v]) => [k, v.trim()]).sort(([x], [y]) => sortKey(x, y)));
+  const changed = JSON.stringify([clean(dates), note.trim()]) !== JSON.stringify([clean(datesOf(me, state.settings)), me.availability?.note ?? ''])
+  const count = Object.keys(clean(dates)).length;
   return (
     <Card>
-      <p className="mb-2 text-sm text-ink-soft">Touche les cases où tu peux jouer d’habitude. Les autres joueurs le voient pour savoir quand te défier.</p>
-      <DispoGrid slots={slots} onToggle={toggle} />
+      <p className="mb-1 text-sm text-ink-soft">Coche les créneaux où tu peux jouer pendant le tournoi. Touche ✎ pour ajouter une précision (ex. « après 17 h »).</p>
+      <DispoEditor dates={dates} onChange={setDates} settings={state.settings} />
       <label className="mt-3 block">
-        <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-mute">Précision (facultatif)</span>
-        <input id="dispo-note" maxLength={80} className={inputCls} placeholder="Ex. : pas le 2e week-end, dispo dès 17 h…" value={note} onChange={(e) => setNote(e.target.value)} />
+        <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-mute">Précision générale (facultatif)</span>
+        <input id="dispo-note" maxLength={80} className={inputCls} placeholder="Ex. : je peux venir à vélo, dispo dès 17 h en semaine…" value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
-      <div className="mt-3 flex gap-2">
-        <Button variant="ghost" className="flex-1" disabled={!slots.length} onClick={() => setSlots([])}>Tout effacer</Button>
+      <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+76px)] z-10 -mx-4 mt-3 flex gap-2 border-t border-court-50 bg-white px-4 py-2">
+        <Button variant="ghost" className="flex-1 whitespace-nowrap" disabled={!count} onClick={() => setDates({})}>Effacer</Button>
         <Button
           className="flex-[2]"
           disabled={!changed}
           onClick={() => {
-            dispatch({ type: 'SET_AVAILABILITY', availability: { slots: sortSlots(slots), note: note.trim() || undefined } });
-            toast('Disponibilités enregistrées');
+            dispatch({ type: 'SET_AVAILABILITY', availability: { dates: clean(dates), note: note.trim() || undefined } });
+            toast(`Disponibilités enregistrées (${count} créneau${count > 1 ? 'x' : ''})`);
           }}
         >
           Enregistrer mes dispos

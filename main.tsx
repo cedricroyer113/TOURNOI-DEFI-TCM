@@ -10,6 +10,9 @@ import '@fontsource/barlow-condensed/800.css';
 import '@fontsource/barlow-condensed/800-italic.css';
 import './index.css';
 import App from './App';
+import { registerServiceWorker } from './push';
+
+registerServiceWorker();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

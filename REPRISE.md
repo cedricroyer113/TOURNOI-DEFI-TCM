@@ -1,6 +1,6 @@
 # Fichier de reprise — Tournoi Défi TCM
 
-**État au 27/11/2026 : v1.2.0, vraie application branchée sur Supabase** (projet `tywkhnlltdbhwtqokuzg`). Version « sans dossiers » : tous les fichiers sont à la racine.
+**État au 28/11/2026 : v1.3.0, vraie application branchée sur Supabase** (projet `tywkhnlltdbhwtqokuzg`). Version « sans dossiers » : tous les fichiers sont à la racine.
 
 ## Mise en service
 1. Dans Supabase, ouvre **SQL Editor → New query**, colle tout `schema.sql`, puis clique sur **Run**. Le message « Base Tournoi Défi TCM prête ✅ » doit s'afficher.
@@ -8,6 +8,12 @@
 3. Mets le code sur GitHub (dépôt vide → **Add file → Upload files** → sélectionne **tous les fichiers** avec Ctrl+A → glisse-les → **Commit changes**), puis sur Vercel : **Add New → Project**, choisis le dépôt, puis **Deploy**. Vite est détecté tout seul, et aucune variable n'est nécessaire.
 4. Ouvre l'adresse Vercel. À la première ouverture, crée le compte administrateur en choisissant ton code. Les joueurs s'inscrivent ensuite avec « Je m'inscris », et tu valides leur inscription dans Profil → Espace administrateur → Joueurs.
 5. Dans Supabase, va dans **Authentication → URL Configuration** et mets l'adresse Vercel dans **Site URL**.
+
+## Notifications push (v1.3)
+1. Lance `schema.sql` (SQL Editor → Run). Il contient les clés VAPID, la table `push_subscriptions` et les déclencheurs `pg_net`.
+2. Déploie la fonction : dans Supabase, va dans **Edge Functions → Deploy a new function → Via Editor**. Nomme-la **push**, colle tout `fonction-push.ts`, puis clique sur **Deploy function**.
+3. Comment ça marche : chaque ligne insérée dans `notifications` ou `messages` déclenche un appel (`pg_net`) à la fonction `push`. Celle-ci lit `push_payload` avec la clé service et envoie le push (`web-push`). Un même élément n'est jamais envoyé deux fois (`tcm_private.push_sent`). Les abonnements morts (404 ou 410) sont supprimés.
+4. Pour changer les clés VAPID, modifie `tcm_private.push_config` et `VAPID_PUBLIC_KEY` dans `config.ts`. Les joueurs devront alors réactiver les notifications.
 
 ## Activer Google (plus tard, facultatif)
 1. Dans Google Cloud Console, crée un identifiant OAuth de type « Application Web ». En URI de redirection autorisé, mets `https://tywkhnlltdbhwtqokuzg.supabase.co/auth/v1/callback`.
@@ -27,7 +33,7 @@
   - `admin_create_player` (code choisi) ;
   - `admin_set_code`.
 - Table `messages` (from_id, to_id, body, read_at). La fonction `can_message` réserve l'écriture à l'admin, ou à deux joueurs ayant un défi entre eux. L'admin lit tout. Le destinataire peut seulement marquer un message « lu ».
-- Disponibilités : `players.data.availability` (créneaux `jour-moment`). Le joueur peut les modifier (`players_guard`).
+- Disponibilités : `players.data.availability.dates`, au format `{ "AAAA-MM-JJ|moment": "précision" }`, plus `note`. Recherches de match : `players.data.lookingFor`. Le joueur peut modifier les deux (`players_guard`).
 - Colonne `players.approved` : false tant que l'admin n'a pas validé. Un joueur en attente ne voit que sa propre fiche.
 - L'admin ne joue pas : `isPlayable()` exclut les admins et les joueurs en attente.
 - Garde-fous SQL : `players_guard` et `matches_guard`.
