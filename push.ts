@@ -2,18 +2,14 @@ import { VAPID_PUBLIC_KEY } from './config';
 import { errMsg, supabase } from './supabase';
 
 /** Notifications push : abonnement du téléphone (Web Push + service worker sw.js). */
-export const pushSupported = () =>
-  typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+export const pushSupported = (): boolean => false;
 
 /** iPhone / iPad : le push ne marche que si l'appli a été ajoutée à l'écran d'accueil. */
 export const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
 export const isStandalone = () =>
   window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 
-export function registerServiceWorker() {
-  if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
-}
+export function registerServiceWorker() { /* DEV: push disabled */ }
 
 const toKey = (b64: string) => {
   const pad = '='.repeat((4 - (b64.length % 4)) % 4);
