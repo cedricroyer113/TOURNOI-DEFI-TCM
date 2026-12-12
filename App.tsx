@@ -77,7 +77,7 @@ export default function App() {
   return (
     <StoreProvider>
       <UiProvider>
-        <div role="status" style={{ position: 'fixed', top: 'env(safe-area-inset-top)', left: 0, right: 0, zIndex: 9999, background: '#f59e0b', color: '#111827', textAlign: 'center', fontWeight: 800, padding: '4px', pointerEvents: 'none' }}>DEV 1.6 — ENVIRONNEMENT DE TEST</div>
+        <div role="status" style={{ position: 'relative', paddingTop: 'env(safe-area-inset-top)', background: '#f59e0b', color: '#111827', textAlign: 'center', fontWeight: 800, paddingBottom: '4px', paddingLeft: '4px', paddingRight: '4px' }}>DEV 1.6 — ENVIRONNEMENT DE TEST</div>
         <Shell />
       </UiProvider>
     </StoreProvider>
