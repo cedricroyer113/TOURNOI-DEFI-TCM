@@ -23,8 +23,10 @@ const toKey = (b64: string) => {
 const b64url = (buf: ArrayBuffer | null) => (buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : '');
 
 async function registration() {
-  registerServiceWorker();
-  return navigator.serviceWorker.ready;
+  return Promise.race([
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).then(() => navigator.serviceWorker.ready),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Le service de notifications ne démarre pas. Ferme puis relance l’application.')), 8000)),
+  ]);
 }
 
 /** Ce téléphone reçoit-il les notifications de ce joueur ? */
@@ -49,9 +51,9 @@ export async function enablePush(): Promise<string | null> {
       ? 'Sur iPhone : ajoute d’abord l’appli à l’écran d’accueil (Partager → Sur l’écran d’accueil), puis ouvre-la depuis l’icône.'
       : 'Ce téléphone ou ce navigateur ne gère pas les notifications.';
   }
-  const perm = await Notification.requestPermission();
-  if (perm !== 'granted') return 'Notifications refusées. Autorise-les dans les réglages du téléphone pour cette appli.';
   try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return 'Notifications refusées. Autorise-les dans les réglages du téléphone pour cette appli.';
     const reg = await registration();
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toKey(VAPID_PUBLIC_KEY) }));
     const { error } = await supabase.rpc('save_push_subscription', { endpoint: sub.endpoint, p256dh: b64url(sub.getKey('p256dh')), auth: b64url(sub.getKey('auth')) });
