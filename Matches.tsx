@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useStore } from './store';
+import { useUi } from './uiStore';
 import type { Match, PlannedAnimation } from './types';
 import { fmtDay } from './format';
 import { IconBack, IconChevron } from './Icons';
@@ -80,7 +81,8 @@ export function Matches() {
 }
 
 function CalendarView() {
-  const { state } = useStore();
+  const { state, me: currentPlayer } = useStore();
+  const { openCompose } = useUi();
   const me = state.currentUserId;
   const [onlyMine, setOnlyMine] = useState(false);
   const [cursor, setCursor] = useState(() => {
@@ -173,7 +175,7 @@ function CalendarView() {
           const available = state.players.filter((p) => !p.isAdmin).flatMap((p) => momentsOn(p, day, state.settings).filter((slot) => slot.moment === moment).map((slot) => ({ p, slot })));
           return <div key={moment} className="rounded-xl bg-white p-3 shadow-card">
             <p className="font-bold text-court-900">{label} · {available.length}</p>
-            {available.length === 0 ? <p className="text-sm text-ink-mute">Aucune disponibilité indiquée</p> : available.map(({ p, slot }) => <p key={p.id} className="mt-1 text-sm text-court-700">{fullName(p)}{slot.note ? ' — ' + slot.note : ''}</p>)}
+            {available.length === 0 ? <p className="text-sm text-ink-mute">Aucune disponibilité indiquée</p> : available.map(({ p, slot }) => <div key={p.id} className="mt-2 flex items-center justify-between gap-2"><p className="min-w-0 text-sm text-court-700">{fullName(p)}{slot.note ? ' — ' + slot.note : ''}</p>{p.id !== me && !currentPlayer?.isAdmin && selDate >= new Date(new Date().setHours(0, 0, 0, 0)) && <button type="button" className="min-h-[40px] shrink-0 rounded-lg bg-court-700 px-3 text-xs font-bold text-white" onClick={() => openCompose(p.id)}>Proposer un match</button>}</div>)}
           </div>;
         })}
       </div>
