@@ -6,6 +6,7 @@ import { IconBack, IconChevron } from './Icons';
 import { MatchCard } from './MatchCard';
 import { AnimationCard, answersOf, upcomingAnimations } from './Animations';
 import { fullName } from './format';
+import { MOMENTS, momentsOn } from './dispo';
 import { Empty, Segmented, SectionTitle, cx } from './ui';
 
 type View = 'upcoming' | 'calendar' | 'done';
@@ -164,6 +165,18 @@ function CalendarView() {
       <SectionTitle>{fmtDay(selDate.toISOString())}</SectionTitle>
       {dayAnims.length > 0 && <div className="mb-3 space-y-3">{dayAnims.map((x) => <AnimationCard key={x.id} a={x} />)}</div>}
       {dayMatches.length === 0 && dayAnims.length === 0 ? <Empty>Rien ce jour-là.</Empty> : <div className="space-y-3">{dayMatches.map((m) => <MatchCard key={m.id} match={m} />)}</div>}
+
+      <SectionTitle>Joueurs disponibles ce jour</SectionTitle>
+      <div className="space-y-2">
+        {MOMENTS.map(([moment, label]) => {
+          const day = [selDate.getFullYear(), String(selDate.getMonth() + 1).padStart(2, '0'), String(selDate.getDate()).padStart(2, '0')].join('-');
+          const available = state.players.filter((p) => !p.isAdmin).flatMap((p) => momentsOn(p, day, state.settings).filter((slot) => slot.moment === moment).map((slot) => ({ p, slot })));
+          return <div key={moment} className="rounded-xl bg-white p-3 shadow-card">
+            <p className="font-bold text-court-900">{label} · {available.length}</p>
+            {available.length === 0 ? <p className="text-sm text-ink-mute">Aucune disponibilité indiquée</p> : available.map(({ p, slot }) => <p key={p.id} className="mt-1 text-sm text-court-700">{fullName(p)}{slot.note ? ' — ' + slot.note : ''}</p>)}
+          </div>;
+        })}
+      </div>
 
       <SectionTitle>Prochains matchs {onlyMine ? '(les miens)' : 'du club'}</SectionTitle>
       <AgendaList matches={list} />
