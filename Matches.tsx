@@ -4,13 +4,14 @@ import { useUi } from './uiStore';
 import type { Match, PlannedAnimation } from './types';
 import { fmtDay } from './format';
 import { IconBack, IconChevron } from './Icons';
+import { ChallengeCard } from './Challenge';
 import { MatchCard } from './MatchCard';
 import { AnimationCard, answersOf, upcomingAnimations } from './Animations';
 import { fullName } from './format';
 import { MOMENTS, momentsOn } from './dispo';
 import { Empty, Segmented, SectionTitle, cx } from './ui';
 
-type View = 'upcoming' | 'calendar' | 'done';
+type View = 'calendar' | 'done';
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
 export function Matches() {
@@ -20,9 +21,9 @@ export function Matches() {
   const needsMe = (m: Match) =>
     (m.status === 'result_pending' && m.enteredBy !== me) || (m.status === 'to_schedule' && (!m.proposal || m.proposal.by !== me));
   const open = mine.filter((m) => m.status !== 'validated');
-  const { me: meP } = useStore();
+  const pending = state.challenges.filter(c => c.status === 'pending' && (c.fromId === me || c.toId === me));
   // L'admin ne joue pas : il arrive directement sur l'agenda du club.
-  const [view, setView] = useState<View>(meP?.isAdmin ? 'calendar' : 'upcoming');
+  const [view, setView] = useState<View>('calendar');
 
   const action = open.filter(needsMe);
   const waiting = open.filter((m) => !needsMe(m) && m.status !== 'scheduled');
@@ -37,16 +38,15 @@ export function Matches() {
           value={view}
           onChange={setView}
           options={[
-            { value: 'upcoming', label: 'À venir', count: action.length },
-            { value: 'calendar', label: 'Agenda' },
+            { value: 'calendar', label: 'Agenda', count: action.length + pending.filter(c => c.toId === me).length },
             { value: 'done', label: 'Terminés' },
           ]}
         />
       </div>
 
-      {view === 'upcoming' && (
+      {view === 'calendar' && (
         <>
-          {open.length === 0 && <div className="mt-4"><Empty>Aucun match en cours. Va dans « Défis » pour défier quelqu’un !</Empty></div>}
+          {pending.length > 0 && <><SectionTitle>Défis reçus et envoyés</SectionTitle><div className="space-y-3">{pending.map(c => <ChallengeCard key={c.id} c={c} />)}</div></>}
           {action.length > 0 && (
             <>
               <SectionTitle>Action requise</SectionTitle>
