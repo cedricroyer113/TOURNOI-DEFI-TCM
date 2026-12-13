@@ -145,13 +145,16 @@ export function ChallengeComposer() {
   const [format, setFormat] = useState<MatchFormat>('timed');
   const [picks, setPicks] = useState<HandicapPick[]>([]);
   const [msg, setMsg] = useState('');
-  const [showWheel, setShowWheel] = useState(false);
+  const [draw, setDraw] = useState<string | null>(null);
+  const [decision, setDecision] = useState(false);
 
   useEffect(() => {
     if (compose) {
       setFormat('timed');
       setPicks([]);
       setMsg('');
+      setDraw(null);
+      setDecision(false);
     }
   }, [compose]);
 
@@ -168,21 +171,8 @@ export function ChallengeComposer() {
   const fpOpp = fairPlay(sim, opp.id, player, state.categories, s);
   const reason = blocker(opp.id);
 
-  const kindOf = (id: string) => s.handicaps.find((x) => x.id === id)?.kind ?? 'jeu';
-  // Défis de jeu et de score : toujours pour le plus fort des deux.
   const strong = strongerOf(state, me, opp.id);
-  const strongName = strong ? (strong.id === me ? 'toi' : opp.firstName) : null;
-  // Un seul défi de score par match (-15/15 et 0/30 ne se cumulent pas).
-  const toggle = (id: string) =>
-    setPicks((cur) => {
-      const inFormat = cur.filter((x) => allowed.some((h) => h.id === x.id));
-      if (inFormat.some((x) => x.id === id)) return inFormat.filter((x) => x.id !== id);
-      const base = kindOf(id) === 'score' ? inFormat.filter((x) => kindOf(x.id) !== 'score') : inFormat;
-      const k = kindOf(id);
-      const by = (k === 'jeu' || k === 'score') && strong ? strong.id : me;
-      return base.length >= s.maxHandicaps ? inFormat : [...base, { id, by }];
-    });
-  const setBy = (id: string, by: string) => setPicks((cur) => cur.map((x) => (x.id === id ? { ...x, by } : x)));
+  const drawn = allowed.find(h => h.id === draw);
 
   return (
     <Sheet open={!!compose} onClose={() => openCompose(null)} title="Lancer un défi">
@@ -202,76 +192,16 @@ export function ChallengeComposer() {
         </span>
       </div>
 
-      {allowed.length > 0 && (
-        <>
-          <p className="mb-1 mt-5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-mute">
-            <IconBolt size={14} /> {format === 'timed' ? 'Défis de jeu et de score' : 'Défis flash'} (facultatif, {s.maxHandicaps} max)
-          </p>
-          <p className="mb-2 text-sm text-ink-mute">
-            {format === 'timed'
-              ? `Les défis de jeu et de score sont toujours relevés par le joueur le plus fort${strongName ? ` : ici, ${strongName} (${strong!.why})` : ''}. Chaque défi rapporte ${s.fpHandicap} pt fair-play (plafond ${s.fpMaxPerMatch} pts par match).`
-              : 'Pour pimenter le match flash. Ces défis ne rapportent pas de points fair-play.'}
-          </p>
-
-          <button
-            type="button"
-            onClick={() => setShowWheel(!showWheel)}
-            className={cx('flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-3 font-semibold', showWheel ? 'border-court-600 bg-court-50 text-court-800' : 'border-court-300 text-court-700')}
-          >
-            🎡 {showWheel ? 'Masquer la roue' : 'Tirer un défi au sort'}
-          </button>
-          {showWheel && (
-            <div className="mt-3 rounded-2xl bg-white p-4 shadow-card">
-              <Wheel
-                items={allowed.filter((h) => !handicaps.some((x) => x.id === h.id))}
-                disabledReason={
-                  handicaps.length >= s.maxHandicaps ? `${s.maxHandicaps} défis maximum : décoche un défi pour relancer` : null
-                }
-                onResult={(h) => toggle(h.id)}
-              />
-            </div>
-          )}
-
-          {(['jeu', 'score', 'flash'] as const).filter((k) => allowedKinds.includes(k)).map((kind) => {
-            const list = allowed.filter((h) => h.kind === kind);
-            if (!list.length) return null;
-            return (
-              <div key={kind} className="mt-3">
-                <p className="mb-1.5 text-sm font-bold text-court-900">
-                  {kind === 'jeu' ? 'Défis de jeu' : kind === 'score' ? 'Défis de score (un seul par match)' : 'Défis flash (sans bonus)'}
-                </p>
-                <div className="space-y-2">
-                  {list.map((hc) => {
-                    const pick = handicaps.find((x) => x.id === hc.id);
-                    const swapScore = kind === 'score' && handicaps.some((x) => kindOf(x.id) === 'score');
-                    const full = !pick && !swapScore && handicaps.length >= s.maxHandicaps;
-                    return (
-                      <div key={hc.id} className={cx('rounded-2xl bg-white p-3 shadow-card ring-2', pick ? 'ring-ball-dark' : 'ring-transparent', full && 'opacity-50')}>
-                        <label className="flex items-center gap-3">
-                          <input type="checkbox" id={`hc-${hc.id}`} className="h-5 w-5 accent-court-600" checked={!!pick} disabled={full} onChange={() => toggle(hc.id)} />
-                          <span className="flex-1 text-sm font-semibold">{hc.label}</span>
-                        </label>
-                        {pick && strong && kind !== 'flash' && (
-                          <p className="mt-2 pl-8 text-sm text-ink-mute">Relevé par <b className="text-ink">{strong.id === me ? 'toi' : opp.firstName}</b>, le plus fort ({strong.why})</p>
-                        )}
-                        {pick && !(strong && kind !== 'flash') && (
-                          <div className="mt-2 flex items-center gap-2 pl-8 text-sm">
-                            <span className="text-ink-mute">Relevé par</span>
-                            {[me, opp.id].map((id) => (
-                              <button key={id} onClick={() => setBy(hc.id, id)} className={cx('min-h-[36px] rounded-lg px-3 font-semibold', pick.by === id ? 'bg-court-700 text-white' : 'bg-court-50 text-court-800')}>
-                                {id === me ? 'Moi' : opp.firstName}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </>
+      {allowed.length > 0 && s.maxHandicaps > 0 && (
+        <div className="mt-5 rounded-2xl bg-white p-4 shadow-card">
+          <p className="mb-2 font-bold">🎡 Tirage obligatoire — un seul essai</p>
+          <Wheel key={opp.id} items={allowed} disabledReason={draw ? 'Tirage terminé : aucune relance possible.' : null} onResult={h => setDraw(h.id)} />
+          {drawn && !decision && <div className="mt-3 grid grid-cols-2 gap-2">
+            <Button onClick={() => { setPicks([{ id: drawn.id, by: strong?.id ?? me }]); setDecision(true); }}>Accepter</Button>
+            <Button variant="secondary" onClick={() => { setPicks([]); setDecision(true); }}>Refuser</Button>
+          </div>}
+          {decision && <p className="mt-2 text-sm font-semibold">{picks.length ? 'Défi accepté' : 'Match sans défi bonus'}</p>}
+        </div>
       )}
 
       <div className="mt-5 rounded-2xl bg-court-800 p-4 text-white">
@@ -297,7 +227,7 @@ export function ChallengeComposer() {
         full
         variant="ball"
         className="mt-3"
-        disabled={!!reason}
+        disabled={!!reason || (allowed.length > 0 && s.maxHandicaps > 0 && !decision)}
         onClick={() => {
           dispatch({ type: 'SEND_CHALLENGE', to: opp.id, format, handicaps, message: msg.trim() || undefined });
           toast(`Défi envoyé à ${opp.firstName} !`);
