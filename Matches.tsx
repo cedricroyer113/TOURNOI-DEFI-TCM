@@ -235,7 +235,7 @@ export function AgendaList({ matches, max = 30 }: { matches: Match[]; max?: numb
                 {d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}{m.place ? ` · ${m.place}` : ''}
               </span>
               <span className={cx('block truncate text-xs font-semibold', m.court ? 'text-court-700' : 'text-amber-700')}>
-                🎾 {m.court ? `Terrain réservé par ${player(m.court.reservedBy)?.firstName ?? '?'}` : 'Terrain non réservé'}
+                🎾 {m.court ? `Terrain réservé par ${fullName(player(m.court.reservedBy)) + (player(m.court.reservedBy)?.isAdmin ? ' (Admin)' : '')}` : 'Terrain non réservé'}
               </span>
             </span>
           </li>
