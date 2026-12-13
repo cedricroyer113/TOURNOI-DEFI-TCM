@@ -21,7 +21,7 @@ export function Header() {
     <header className="sticky top-0 z-30 bg-[#071c39] pt-[env(safe-area-inset-top)] text-white shadow-md">
       <div className="mx-auto flex min-h-[72px] max-w-lg items-center gap-1 px-2">
         <button onClick={() => go('home')} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-label="Accueil">
-          <img src="./icon-192.png?v=2" alt="" width={52} height={52} className="h-[52px] w-[52px] shrink-0 rounded-xl object-contain" />
+          <img src="./tcm-logo-192.png" alt="" width={52} height={52} className="h-[52px] w-[52px] shrink-0 rounded-xl object-contain" />
           <span className="min-w-0">
             <span className="block font-display text-[17px] font-extrabold uppercase italic leading-tight">Tournoi Défi <span className="text-[#caff19]">TCM</span></span>
             <span className="block text-[10px] leading-tight text-white/90">Tennis Club de Montigny-lès-Cormeilles</span>
