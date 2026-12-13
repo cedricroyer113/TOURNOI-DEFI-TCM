@@ -15,6 +15,7 @@ export type Action =
   | { type: 'CANCEL_CHALLENGE'; id: string }
   | { type: 'PROPOSE_DATE'; matchId: string; date: string; place: string; actor?: string }
   | { type: 'ACCEPT_PROPOSAL'; matchId: string; actor?: string }
+  | { type: 'ADMIN_CREATE_MATCH'; playerA: string; playerB: string; date: string; place: string; reserved: boolean; handicaps: HandicapPick[] }
   | { type: 'ADMIN_RESCHEDULE'; matchId: string; date: string; place: string }
   | { type: 'SET_COURT'; matchId: string; reserved: boolean }
   | { type: 'ENTER_RESULT'; matchId: string; score: Score; actor?: string }
@@ -154,6 +155,15 @@ function reducer(s: AppState, a: Action): AppState {
         matches: s.matches.map((x) => (x.id === a.matchId ? { ...x, status: 'to_schedule', proposal: { by: actor, date: a.date, place: a.place } } : x)),
         notifications: notify(s, other(m, actor), 'date_proposed', 'Proposition de date', `${nameOf(s, actor)} propose un créneau.`, 'matches'),
       };
+    }
+    case 'ADMIN_CREATE_MATCH': {
+      if (!s.players.find(p => p.id === me)?.isAdmin || a.playerA === a.playerB) return s;
+      if (![a.playerA,a.playerB].every(id => s.players.some(p => p.id === id && !p.isAdmin && isPlayable(p) && inTournament(p,s.settings)))) return s;
+      const m: Match = { id: uid('m'), playerA: a.playerA, playerB: a.playerB, format: 'timed', handicaps: a.handicaps, status: 'scheduled', date: a.date, place: a.place, court: a.reserved ? { reservedBy: me, at: new Date().toISOString() } : undefined };
+      if (scheduleConflict(s,m,a.date)) return s;
+      let next: AppState = { ...s, matches: [...s.matches,m] };
+      for (const id of [m.playerA,m.playerB]) next = { ...next, notifications: notify(next,id,'match_confirmed','Match créé par un administrateur',new Date(a.date).toLocaleString('fr-FR') + ' · ' + a.place + (a.reserved ? ' · terrain réservé' : ' · terrain à réserver'),'matches') };
+      return a.reserved ? next : notifyCourtAdmins(next,m);
     }
     case 'ADMIN_RESCHEDULE': {
       const m = s.matches.find(x => x.id === a.matchId);
