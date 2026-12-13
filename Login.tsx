@@ -4,7 +4,7 @@ import { useUi } from './uiStore';
 import { CODE_LENGTH, codeError } from './code';
 import { emailOf, errMsg, supabase } from './supabase';
 import { GOOGLE_ENABLED } from './config';
-import { Ball, GoogleG, IconSearch } from './Icons';
+import { GoogleG, IconSearch } from './Icons';
 import { Avatar, Button, Field, FieldGroup, cx, inputCls } from './ui';
 import type { Player } from './types';
 
@@ -16,7 +16,7 @@ const codeCls = 'h-16 w-full rounded-2xl border-2 border-court-200 bg-white text
 function Header() {
   return (
     <div className="court-pattern bg-gradient-to-b from-court-800 to-court-900 px-5 pb-12 pt-[calc(env(safe-area-inset-top)+36px)] text-center text-white">
-      <div className="flex justify-center"><Ball size={64} /></div>
+      <div className="flex justify-center"><img src="./tcm-logo-192.png" alt="Logo Tournoi Défi TCM" width={112} height={112} className="h-28 w-28 rounded-2xl object-contain" /></div>
       <p className="mt-3 font-display text-3xl font-extrabold uppercase italic tracking-wide">Tournoi Défi <span className="text-ball">TCM</span></p>
       <p className="text-sm text-court-100">Tennis Club de Montigny-lès-Cormeilles</p>
     </div>
