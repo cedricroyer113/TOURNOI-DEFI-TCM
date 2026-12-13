@@ -2,7 +2,6 @@ import { motion } from 'framer-motion';
 import { ChallengeComposer, PlayerSheet } from './Challenge';
 import { BottomNav, Header, LiveAlerts, NotificationCenter, Toasts } from './Chrome';
 import { Login, Pending } from './Login';
-import { Ball } from './Icons';
 import { Admin } from './Admin';
 import { Challenges } from './Challenges';
 import { Home } from './Home';
@@ -22,7 +21,7 @@ function Shell() {
   if (status === 'loading') {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-court-900 text-court-100">
-        <Ball size={56} />
+        <img src="./tcm-logo-192.png" alt="Logo Tournoi Défi TCM" width={96} height={96} className="h-24 w-24 rounded-2xl object-contain" />
         <p className="font-display text-lg font-bold uppercase tracking-wide">Chargement…</p>
       </div>
     );
