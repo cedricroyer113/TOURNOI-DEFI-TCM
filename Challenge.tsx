@@ -9,7 +9,7 @@ import { fmtAgo, fmtScore, fmtShort, fullName } from './format';
 import { groupOf, ordinal } from './categories';
 import { fairPlay } from './fairplay';
 import { challengeBlocker, strongerOf, dailyPairConflict } from './rules';
-import { IconBolt, IconClock, IconRackets, IconStar, IconChat } from './Icons';
+import { IconClock, IconRackets, IconStar, IconChat } from './Icons';
 import { Wheel } from './Wheel';
 import { DemoButton, MatchMeta } from './Meta';
 import { Avatar, Badge, Button, Card, Sheet, challengeLabel, cx, inputCls } from './ui';
