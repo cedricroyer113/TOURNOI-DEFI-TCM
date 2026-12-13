@@ -334,7 +334,7 @@ function CourtLine({ match: m, canEdit }: { match: Match; canEdit: boolean }) {
   return (
     <div className={cx('mt-2 flex items-center gap-2 rounded-xl px-3 py-2 text-sm', reserved ? 'bg-court-50 text-court-900' : 'bg-amber-50 text-amber-900')}>
       <span className="min-w-0 flex-1">
-        🎾 Terrain : <b>{reserved ? `réservé par ${m.court!.reservedBy === me ? 'toi' : by?.firstName ?? '?'}` : 'non réservé'}</b>
+        🎾 Terrain : <b>{reserved ? `réservé par ${fullName(by) + (by?.isAdmin ? ' (Admin)' : '')}` : 'non réservé'}</b>
       </span>
       {canEdit && (!reserved || m.court!.reservedBy === me) && (
         <label className="flex shrink-0 items-center gap-1.5 text-xs font-semibold">
@@ -345,10 +345,10 @@ function CourtLine({ match: m, canEdit }: { match: Match; canEdit: boolean }) {
             checked={reserved}
             onChange={(e) => {
               dispatch({ type: 'SET_COURT', matchId: m.id, reserved: e.target.checked });
-              toast(e.target.checked ? 'Terrain marqué « réservé » : ton adversaire est prévenu' : 'Réservation retirée', e.target.checked ? 'ok' : 'info');
+              toast(e.target.checked ? 'Terrain marqué « réservé » : les personnes concernées sont prévenues' : 'Réservation retirée', e.target.checked ? 'ok' : 'info');
             }}
           />
-          J’ai réservé
+          {reserved ? 'Retirer' : 'Marquer réservé'}
         </label>
       )}
     </div>
