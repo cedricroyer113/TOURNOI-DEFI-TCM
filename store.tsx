@@ -3,7 +3,7 @@ import { errMsg, supabase } from './supabase';
 import { toDay } from './tournament';
 import { allGroups, groupOf, inGroup, inTournament, isPlayable, ordinal, participantsLabel } from './categories';
 import { computeRanking, weekAgo, type RankRow } from './rankingCalc';
-import { winnerOf, assignHandicaps, dailyPairConflict } from './rules';
+import { winnerOf, assignHandicaps, dailyPairConflict, scheduleConflict } from './rules';
 import type { AppState, HandicapPick, RankSnapshotRow, Match, MatchFormat, Notif, NotifType, Player, Score, Settings, Tab, Availability } from './types';
 
 // Données partagées : base Supabase, mise à jour en temps réel sur tous les téléphones.
@@ -15,6 +15,7 @@ export type Action =
   | { type: 'CANCEL_CHALLENGE'; id: string }
   | { type: 'PROPOSE_DATE'; matchId: string; date: string; place: string; actor?: string }
   | { type: 'ACCEPT_PROPOSAL'; matchId: string; actor?: string }
+  | { type: 'ADMIN_RESCHEDULE'; matchId: string; date: string; place: string }
   | { type: 'SET_COURT'; matchId: string; reserved: boolean }
   | { type: 'ENTER_RESULT'; matchId: string; score: Score; actor?: string }
   | { type: 'CONFIRM_RESULT'; matchId: string; actor?: string }
@@ -154,9 +155,17 @@ function reducer(s: AppState, a: Action): AppState {
         notifications: notify(s, other(m, actor), 'date_proposed', 'Proposition de date', `${nameOf(s, actor)} propose un créneau.`, 'matches'),
       };
     }
+    case 'ADMIN_RESCHEDULE': {
+      const m = s.matches.find(x => x.id === a.matchId);
+      if (!s.players.find(p => p.id === me)?.isAdmin || !m || !['scheduled','to_schedule'].includes(m.status) || scheduleConflict(s,m,a.date)) return s;
+      const changed = m.date !== a.date || m.place !== a.place;
+      let next: AppState = { ...s, matches: s.matches.map(x => x.id === m.id ? { ...x, date: a.date, place: a.place, status: 'scheduled', proposal: undefined, court: changed ? undefined : x.court } : x), challenges: s.challenges.map(x => x.matchId === m.id ? { ...x, status: 'scheduled' } : x) };
+      for (const id of [m.playerA,m.playerB]) next = { ...next, notifications: notify(next,id,'match_confirmed','Match modifié par un administrateur', new Date(a.date).toLocaleString('fr-FR') + ' · ' + a.place + (changed ? ' · terrain à réserver' : ''),'matches') };
+      return changed ? notifyCourtAdmins(next, { ...m, date: a.date, place: a.place }) : next;
+    }
     case 'SET_COURT': {
       const m = s.matches.find((x) => x.id === a.matchId);
-      if (!m || m.status === 'validated') return s;
+      if (!m || m.status === 'validated' || (!s.players.find(p => p.id === me)?.isAdmin && m.playerA !== me && m.playerB !== me)) return s;
       const next: AppState = {
         ...s,
         matches: s.matches.map((x) => (x.id === a.matchId ? { ...x, court: a.reserved ? { reservedBy: me, at: now() } : undefined } : x)),
