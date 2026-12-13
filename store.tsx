@@ -3,7 +3,7 @@ import { errMsg, supabase } from './supabase';
 import { toDay } from './tournament';
 import { allGroups, groupOf, inGroup, inTournament, isPlayable, ordinal, participantsLabel } from './categories';
 import { computeRanking, weekAgo, type RankRow } from './rankingCalc';
-import { winnerOf, assignHandicaps } from './rules';
+import { winnerOf, assignHandicaps, dailyPairConflict } from './rules';
 import type { AppState, HandicapPick, RankSnapshotRow, Match, MatchFormat, Notif, NotifType, Player, Score, Settings, Tab, Availability } from './types';
 
 // Données partagées : base Supabase, mise à jour en temps réel sur tous les téléphones.
@@ -116,6 +116,7 @@ function reducer(s: AppState, a: Action): AppState {
   const me = s.currentUserId;
   switch (a.type) {
     case 'SEND_CHALLENGE': {
+      if (a.proposedDate && dailyPairConflict(s, me, a.to, a.proposedDate)) return s;
       // Les défis de jeu et de score sont toujours relevés par le plus fort des deux joueurs.
       const c = { id: uid('c'), fromId: me, toId: a.to, createdAt: now(), status: 'pending' as const, format: a.format, handicaps: assignHandicaps(s, me, a.to, a.handicaps), message: a.message, proposedDate: a.proposedDate };
       return { ...s, challenges: [c, ...s.challenges], notifications: notify(s, a.to, 'challenge_received', 'Nouveau défi', `${nameOf(s, me)} te défie !`, 'challenges') };
@@ -131,6 +132,7 @@ function reducer(s: AppState, a: Action): AppState {
           notifications: notify(s, c.fromId, 'challenge_answered', 'Défi refusé', `${nameOf(s, actor)} a refusé ton défi.`, 'challenges'),
         };
       }
+      if ((a.counterDate || c.proposedDate) && dailyPairConflict(s, c.fromId, c.toId, (a.counterDate || c.proposedDate)!, c.id)) return s;
       const m: Match = { id: uid('m'), challengeId: c.id, playerA: c.fromId, playerB: c.toId, format: c.format, handicaps: c.handicaps, status: c.proposedDate && !a.counterDate ? 'scheduled' : 'to_schedule', date: c.proposedDate && !a.counterDate ? c.proposedDate : undefined, place: 'TCM', proposal: a.counterDate ? { by: actor, date: a.counterDate, place: 'TCM' } : undefined };
       const next: AppState = {
         ...s,
@@ -168,7 +170,7 @@ function reducer(s: AppState, a: Action): AppState {
     case 'ACCEPT_PROPOSAL': {
       const actor = a.actor ?? me;
       const m = s.matches.find((x) => x.id === a.matchId);
-      if (!m?.proposal) return s;
+      if (!m?.proposal || dailyPairConflict(s, m.playerA, m.playerB, m.proposal.date, m.challengeId, m.id)) return s;
       const next: AppState = {
         ...s,
         matches: s.matches.map((x) => (x.id === a.matchId ? { ...x, status: 'scheduled', date: m.proposal!.date, place: m.proposal!.place, proposal: undefined } : x)),
