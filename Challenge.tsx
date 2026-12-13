@@ -8,7 +8,7 @@ import type { Challenge, HandicapPick, MatchFormat } from './types';
 import { fmtAgo, fmtScore, fmtShort, fullName } from './format';
 import { groupOf, ordinal } from './categories';
 import { fairPlay } from './fairplay';
-import { challengeBlocker, strongerOf } from './rules';
+import { challengeBlocker, strongerOf, dailyPairConflict } from './rules';
 import { IconBolt, IconClock, IconRackets, IconStar, IconChat } from './Icons';
 import { Wheel } from './Wheel';
 import { DemoButton, MatchMeta } from './Meta';
@@ -171,7 +171,7 @@ export function ChallengeComposer() {
   const sim = { playerA: me, playerB: opp.id, handicaps };
   const fpMe = fairPlay(sim, me, player, state.categories, s);
   const fpOpp = fairPlay(sim, opp.id, player, state.categories, s);
-  const reason = blocker(opp.id);
+  const reason = blocker(opp.id) || (date ? dailyPairConflict(state, me, opp.id, date) : null);
 
   const strong = strongerOf(state, me, opp.id);
   const drawn = allowed.find(h => h.id === draw);
@@ -277,7 +277,7 @@ export function ChallengeCard({ c }: { c: Challenge }) {
           <Button variant="danger" onClick={() => { dispatch({ type: 'ANSWER_CHALLENGE', id: c.id, accept: false }); toast('Défi refusé', 'info'); }}>Refuser</Button>
         </div>
       )}
-      {c.status === 'pending' && received && <div className="mt-3"><label className="block text-sm font-semibold">Modifier le créneau<input type="datetime-local" className={inputCls} value={counter} onChange={e => setCounter(e.target.value)} /></label><Button full disabled={!counter || new Date(counter).getTime() <= Date.now()} onClick={() => { dispatch({ type: 'ANSWER_CHALLENGE', id: c.id, accept: true, counterDate: new Date(counter).toISOString() }); toast('Nouveau créneau proposé'); }}>Proposer cette date</Button></div>}
+      {c.status === 'pending' && received && <div className="mt-3"><label className="block text-sm font-semibold">Modifier le créneau<input type="datetime-local" className={inputCls} value={counter} onChange={e => setCounter(e.target.value)} /></label><Button full disabled={!counter || new Date(counter).getTime() <= Date.now() || !!dailyPairConflict(state, c.fromId, c.toId, counter, c.id)} onClick={() => { dispatch({ type: 'ANSWER_CHALLENGE', id: c.id, accept: true, counterDate: new Date(counter).toISOString() }); toast('Nouveau créneau proposé'); }}>Proposer cette date</Button></div>}
       {c.status === 'pending' && !received && (
         <>
           <Button variant="ghost" full className="mt-2 text-sm" onClick={() => { dispatch({ type: 'CANCEL_CHALLENGE', id: c.id }); toast('Défi annulé', 'info'); }}>
