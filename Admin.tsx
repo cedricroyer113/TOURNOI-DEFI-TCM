@@ -2,9 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { useStore } from './store';
 import { useUi } from './uiStore';
 import type { ChallengeStatus, Match, Player, RankingMode, Settings } from './types';
-import { FORMAT_LABEL, fmtAgo, fmtScore, fmtShort, fullName } from './format';
+import { FORMAT_LABEL, fmtAgo, fmtScore, fmtShort, fullName, toLocalInput } from './format';
 import { ADULT, ADULT_ALL, GENERALS, GIRLS, WOMEN, allGroups, groupOf, inGroup, inTournament, isPlayable, participantsLabel } from './categories';
-import { isOverdue } from './rules';
+import { isOverdue, scheduleConflict, strongerOf } from './rules';
+import { Wheel } from './Wheel';
 import { addDays, fmtRange, toDay, tournamentStatus } from './tournament';
 import { ArchiveView } from './ArchiveView';
 import { LEVELS } from './levels';
@@ -669,14 +670,51 @@ function AdminMatchRow({ m }: { m: Match }) {
   );
 }
 
+function CreateAdminMatch({ onDone }: { onDone: () => void }) {
+  const { state, dispatch } = useStore();
+  const { toast } = useUi();
+  const players = state.players.filter(p => !p.isAdmin && isPlayable(p) && inTournament(p,state.settings));
+  const [a,setA] = useState('');
+  const [b,setB] = useState('');
+  const [date,setDate] = useState(toLocalInput(new Date().toISOString()));
+  const [place,setPlace] = useState('Court 1');
+  const [reserved,setReserved] = useState(false);
+  const [draw,setDraw] = useState<string | null>(null);
+  const [decision,setDecision] = useState<boolean | null>(null);
+  const [locked,setLocked] = useState(false);
+  const allowed = state.settings.handicaps.filter(h => h.kind === 'jeu' || h.kind === 'score');
+  const needsDraw = allowed.length > 0 && state.settings.maxHandicaps > 0;
+  const handicaps = decision && draw ? [{ id: draw, by: strongerOf(state,a,b)?.id ?? a }] : [];
+  const m: Match = { id: '', playerA: a, playerB: b, format: 'timed', handicaps, status: 'scheduled' };
+  const err = !a || !b || a === b ? 'Choisis deux joueurs différents' : !date ? 'Choisis une date' : scheduleConflict(state,m,date);
+  return <div className="space-y-3">
+    <Field label="Joueur 1"><select className={inputCls} value={a} disabled={locked} onChange={e => setA(e.target.value)}><option value="">Choisir</option>{players.map(p => <option key={p.id} value={p.id} disabled={p.id === b}>{fullName(p)}</option>)}</select></Field>
+    <Field label="Joueur 2"><select className={inputCls} value={b} disabled={locked} onChange={e => setB(e.target.value)}><option value="">Choisir</option>{players.map(p => <option key={p.id} value={p.id} disabled={p.id === a}>{fullName(p)}</option>)}</select></Field>
+    <Field label="Date et heure"><input className={inputCls} type="datetime-local" value={date} onChange={e => setDate(e.target.value)} /></Field>
+    <Field label="Terrain"><select className={inputCls} value={place} onChange={e => setPlace(e.target.value)}>{['Court 1','Court 2','Court 3','Court couvert','TCM'].map(p => <option key={p}>{p}</option>)}</select></Field>
+    <label className="flex items-center gap-2"><input type="checkbox" checked={reserved} onChange={e => setReserved(e.target.checked)} /> Terrain déjà réservé par moi</label>
+    <p className="text-sm">Match d’une heure · accord des deux joueurs requis sur place.</p>
+    {needsDraw && a && b && a !== b && <div>
+      {!locked ? <Button full onClick={() => setLocked(true)}>Préparer le tirage obligatoire</Button> : <Wheel items={allowed} disabledReason={draw ? 'Tirage terminé' : null} onResult={h => setDraw(h.id)} />}
+      {draw && decision === null && <div className="grid grid-cols-2 gap-2"><Button onClick={() => setDecision(true)}>Accepter le défi</Button><Button variant="secondary" onClick={() => setDecision(false)}>Refuser le défi</Button></div>}
+      {decision !== null && <p>{decision ? 'Défi accepté' : 'Match sans défi bonus'}</p>}
+    </div>}
+    {err && <p className="text-sm text-red-600">{err}</p>}
+    <Button full disabled={!!err || (needsDraw && decision === null)} onClick={() => { dispatch({ type: 'ADMIN_CREATE_MATCH', playerA: a, playerB: b, date: new Date(date).toISOString(), place, reserved, handicaps }); toast('Match créé'); onDone(); }}>Confirmer le match</Button>
+  </div>;
+}
+
 function AllMatches() {
   const { state } = useStore();
   const [showDone, setShowDone] = useState(false);
+  const [create, setCreate] = useState(false);
   const late = (m: Match) => (isOverdue(m, state.settings.confirmHours) || m.status === 'disputed' ? 0 : 1);
   const open = state.matches.filter((m) => m.status !== 'validated').sort((a, b) => late(a) - late(b));
   const done = state.matches.filter((m) => m.status === 'validated').sort((a, b) => (b.validatedAt ?? '').localeCompare(a.validatedAt ?? ''));
   return (
     <div>
+      <Button full className="mt-3" onClick={() => setCreate(true)}><IconPlus size={18} /> Créer un match</Button>
+      <Sheet open={create} onClose={() => setCreate(false)} title="Créer un match">{create && <CreateAdminMatch onDone={() => setCreate(false)} />}</Sheet>
       <SectionTitle>En cours ({open.length})</SectionTitle>
       <div className="space-y-3">{open.length ? open.map((m) => <AdminMatchRow key={m.id} m={m} />) : <Empty>Aucun match en cours.</Empty>}</div>
       <SectionTitle action={<button className="text-sm font-semibold text-court-700" onClick={() => setShowDone(!showDone)}>{showDone ? 'Masquer' : 'Afficher'}</button>}>
