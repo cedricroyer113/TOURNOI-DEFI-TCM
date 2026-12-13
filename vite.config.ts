@@ -11,7 +11,7 @@ function staticFiles(): Plugin {
     enforce: 'post',
     generateBundle(_options, bundle) {
       for (const f of STATIC) this.emitFile({ type: 'asset', fileName: f, source: readFileSync(f) });
-      for (const [source, target] of [['icon-192.png', 'tcm-logo-192.png'], ['icon-512.png', 'tcm-logo-512.png'], ['icon-maskable-512.png', 'tcm-logo-maskable-512.png']]) {
+      for (const [source, target] of [['icon-192.png', 'tcm-logo-192.png'], ['icon-512.png', 'tcm-logo-512.png'], ['icon-512.png', 'tcm-launcher-v2-512.png']]) {
         this.emitFile({ type: 'asset', fileName: target, source: readFileSync(source) });
       }
       // Le manifeste doit rester à la racine du site (sinon ses liens vers les icônes ne marchent plus).
