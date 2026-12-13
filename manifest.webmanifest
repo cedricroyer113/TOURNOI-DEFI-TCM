@@ -19,6 +19,12 @@
       "src": "tcm-logo-512.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "tcm-launcher-v2-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
