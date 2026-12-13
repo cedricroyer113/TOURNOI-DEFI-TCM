@@ -7,7 +7,7 @@ import { useUi } from './uiStore';
 import type { NotifType, Tab } from './types';
 import { fmtAgo } from './format';
 import {
-  Ball, IconAlert, IconBell, IconChat, IconCalendar, IconCheck, IconHome, IconMegaphone, IconRackets, IconBolt, IconSearch, IconShield, IconTrophy, IconUser, IconWifiOff,
+  IconAlert, IconBell, IconChat, IconCalendar, IconCheck, IconHome, IconMegaphone, IconRackets, IconBolt, IconSearch, IconShield, IconTrophy, IconUser, IconWifiOff,
 } from './Icons';
 import { Sheet, cx } from './ui';
 
@@ -18,17 +18,18 @@ export function Header() {
   const { me } = useStore();
   const unreadMsg = unreadCounts(state, me).total;
   return (
-    <header className="sticky top-0 z-30 bg-court-800 pt-[env(safe-area-inset-top)] text-white shadow-md">
-      <div className="mx-auto flex h-14 max-w-lg items-center gap-2.5 px-4">
-        <button onClick={() => go('home')} className="flex items-center gap-2.5" aria-label="Accueil">
-          <Ball size={30} />
-          <span className="font-display text-[22px] font-extrabold uppercase italic leading-none tracking-wide">
-            Tournoi Défi <span className="text-ball">TCM</span>
+    <header className="sticky top-0 z-30 bg-[#071c39] pt-[env(safe-area-inset-top)] text-white shadow-md">
+      <div className="mx-auto flex min-h-[72px] max-w-lg items-center gap-1 px-2">
+        <button onClick={() => go('home')} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-label="Accueil">
+          <img src="./icon-192.png" alt="" width={52} height={52} className="h-[52px] w-[52px] shrink-0 rounded-xl object-contain" />
+          <span className="min-w-0">
+            <span className="block font-display text-[17px] font-extrabold uppercase italic leading-tight">Tournoi Défi <span className="text-[#caff19]">TCM</span></span>
+            <span className="block text-[10px] leading-tight text-white/90">Tennis Club de Montigny-lès-Cormeilles</span>
           </span>
         </button>
         <button
           onClick={() => { openChat(null); go('messages'); }}
-          className="relative ml-auto flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"
+          className="relative ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
           aria-label={`Messages${unreadMsg ? `, ${unreadMsg} non lus` : ''}`}
         >
           <IconChat />
@@ -40,7 +41,7 @@ export function Header() {
         </button>
         <button
           onClick={() => setNotifOpen(true)}
-          className="relative flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"
+          className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
           aria-label={`Notifications${unread ? `, ${unread} non lues` : ''}`}
         >
           <IconBell />
