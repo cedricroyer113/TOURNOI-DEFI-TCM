@@ -62,6 +62,12 @@ function notify(s: AppState, userId: string, type: NotifType, title: string, bod
   return [{ id: uid('n'), userId, type, title, body, date: now(), read: false, target }, ...s.notifications];
 }
 
+function notifyCourtAdmins(s: AppState, m: Match): AppState {
+  let next = s;
+  for (const p of s.players.filter(p => p.isAdmin)) next = { ...next, notifications: notify(next, p.id, 'match_confirmed', 'Terrain à réserver', `${nameOf(s, m.playerA)} / ${nameOf(s, m.playerB)} : ${m.date ? new Date(m.date).toLocaleString('fr-FR') : ''}`, 'matches') };
+  return next;
+}
+
 const other = (m: Match, id: string) => (m.playerA === id ? m.playerB : m.playerA);
 
 /** Position de chaque joueur dans sa catégorie. */
@@ -126,12 +132,13 @@ function reducer(s: AppState, a: Action): AppState {
         };
       }
       const m: Match = { id: uid('m'), challengeId: c.id, playerA: c.fromId, playerB: c.toId, format: c.format, handicaps: c.handicaps, status: c.proposedDate && !a.counterDate ? 'scheduled' : 'to_schedule', date: c.proposedDate && !a.counterDate ? c.proposedDate : undefined, place: 'TCM', proposal: a.counterDate ? { by: actor, date: a.counterDate, place: 'TCM' } : undefined };
-      return {
+      const next: AppState = {
         ...s,
         matches: [...s.matches, m],
         challenges: s.challenges.map((x) => (x.id === a.id ? { ...x, status: m.status === 'scheduled' ? 'scheduled' : 'accepted', matchId: m.id } : x)),
         notifications: notify(s, c.fromId, 'challenge_answered', 'Défi accepté 🎾', `${nameOf(s, actor)} a répondu à ton défi. Consulte ton agenda !`, 'matches'),
       };
+      return m.status === 'scheduled' ? notifyCourtAdmins(next, m) : next;
     }
     case 'CANCEL_CHALLENGE':
       return { ...s, challenges: s.challenges.map((x) => (x.id === a.id && x.status === 'pending' ? { ...x, status: 'cancelled' } : x)) };
@@ -152,9 +159,11 @@ function reducer(s: AppState, a: Action): AppState {
         ...s,
         matches: s.matches.map((x) => (x.id === a.matchId ? { ...x, court: a.reserved ? { reservedBy: me, at: now() } : undefined } : x)),
       };
-      const opp = m.playerA === me ? m.playerB : m.playerB === me ? m.playerA : null;
-      if (!a.reserved || !opp) return next;
-      return { ...next, notifications: notify(next, opp, 'match_confirmed', '🎾 Terrain réservé', `${nameOf(s, me)} a réservé le terrain pour votre match.`, 'matches') };
+      let result = next;
+      const recipients = new Set([m.playerA, m.playerB, ...s.players.filter(p => p.isAdmin).map(p => p.id)]);
+      recipients.delete(me);
+      for (const id of recipients) result = { ...result, notifications: notify(result, id, 'match_confirmed', a.reserved ? '🎾 Terrain réservé' : 'Terrain à réserver', `${nameOf(s, me)} a ${a.reserved ? 'réservé' : 'retiré la réservation du'} terrain pour ${nameOf(s, m.playerA)} / ${nameOf(s, m.playerB)}.`, 'matches') };
+      return result;
     }
     case 'ACCEPT_PROPOSAL': {
       const actor = a.actor ?? me;
@@ -165,7 +174,7 @@ function reducer(s: AppState, a: Action): AppState {
         matches: s.matches.map((x) => (x.id === a.matchId ? { ...x, status: 'scheduled', date: m.proposal!.date, place: m.proposal!.place, proposal: undefined } : x)),
         challenges: s.challenges.map((c) => (c.matchId === a.matchId ? { ...c, status: 'scheduled' } : c)),
       };
-      return { ...next, notifications: notify(next, other(m, actor), 'match_confirmed', 'Match confirmé ✅', `${nameOf(s, actor)} a accepté la date.`, 'matches') };
+      return notifyCourtAdmins({ ...next, notifications: notify(next, other(m, actor), 'match_confirmed', 'Match confirmé ✅', `${nameOf(s, actor)} a accepté la date.`, 'matches') }, { ...m, date: m.proposal.date });
     }
     case 'ENTER_RESULT': {
       const actor = a.actor ?? me;
