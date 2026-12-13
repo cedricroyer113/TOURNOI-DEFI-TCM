@@ -121,6 +121,7 @@ export interface Challenge {
   handicaps: HandicapPick[];
   matchId?: string;
   message?: string;
+  proposedDate?: string;
 }
 
 export type MatchStatus = 'to_schedule' | 'scheduled' | 'result_pending' | 'disputed' | 'validated';
