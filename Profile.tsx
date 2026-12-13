@@ -215,7 +215,14 @@ export function PushCard() {
   const { toast } = useUi();
   const [status, setStatus] = useState<'unsupported' | 'denied' | 'on' | 'off' | 'loading'>('loading');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { void pushStatus().then(setStatus); }, []);
+  const [help, setHelp] = useState(false);
+  useEffect(() => {
+    const refresh = () => { void pushStatus().then(setStatus); };
+    refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
+  }, []);
   const ios = isIos() && !isStandalone();
   const toggle = async () => {
     setBusy(true);
@@ -245,16 +252,14 @@ export function PushCard() {
             {status === 'unsupported' && (ios ? 'Sur iPhone : ajoute d’abord l’appli à l’écran d’accueil (Partager → Sur l’écran d’accueil), puis ouvre-la depuis son icône.' : 'Ce navigateur ne gère pas les notifications.')}
           </span>
         </span>
-        <input
-          id="push-toggle"
-          type="checkbox"
-          aria-label="Notifications sur ce téléphone"
-          disabled={busy || status === 'loading' || status === 'unsupported' || status === 'denied'}
-          className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-gray-300 transition before:block before:h-5 before:w-5 before:translate-x-0.5 before:rounded-full before:bg-white before:transition checked:bg-court-600 checked:before:translate-x-[22px] disabled:opacity-50"
-          checked={status === 'on'}
-          onChange={() => void toggle()}
-        />
       </div>
+      {(status === 'off' || status === 'on') && <Button full className="mt-3" disabled={busy} onClick={() => void toggle()}>{busy ? 'Vérification…' : status === 'on' ? 'Désactiver les notifications' : 'Autoriser les notifications sur mon téléphone'}</Button>}
+      <Button full variant="secondary" className="mt-2" onClick={() => setHelp(true)}>Comment autoriser les notifications ?</Button>
+      <Sheet open={help} onClose={() => setHelp(false)} title="Autoriser les notifications">
+        {isIos() ? <p className="text-sm">Sur iPhone : installe l’application via Safari (Partager → Sur l’écran d’accueil). Ouvre-la depuis son icône. Dans Réglages → Notifications, sélectionne Tournoi Défi TCM et autorise les notifications si elle apparaît.</p> : <p className="text-sm">Sur Android : appui long sur l’icône Tournoi Défi TCM → Informations sur l’application → Notifications → Autoriser. Dans Chrome, ouvre aussi le site, puis les informations du site à gauche de l’adresse → Autorisations → Notifications → Autoriser.</p>}
+        <Button full className="mt-3" disabled={busy} onClick={async () => { setHelp(false); setStatus(await pushStatus()); }}>J’ai vérifié mes réglages</Button>
+        <p className="mt-2 text-xs text-ink-mute">Reviens ensuite ici et appuie sur Autoriser les notifications.</p>
+      </Sheet>
       <p className="mt-2 text-xs text-ink-mute">À activer sur chaque téléphone ou tablette. Dans l’appli, la cloche 🔔 et les messages 💬 restent toujours disponibles.</p>
     </Card>
   );
