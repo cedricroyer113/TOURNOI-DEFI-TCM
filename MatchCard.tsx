@@ -16,6 +16,7 @@ export function MatchCard({ match: m, compact }: { match: Match; compact?: boole
   const { state, dispatch, player } = useStore();
   const { toast } = useUi();
   const me = state.currentUserId;
+  const admin = !!player(me)?.isAdmin;
   const mine = m.playerA === me || m.playerB === me;
   const oppId = m.playerA === me ? m.playerB : m.playerA;
   const opp = player(oppId);
@@ -69,7 +70,7 @@ export function MatchCard({ match: m, compact }: { match: Match; compact?: boole
       )}
 
       {m.status !== 'validated' && (m.status === 'scheduled' || m.date || m.proposal) && (
-        <CourtLine match={m} canEdit={mine} />
+        <CourtLine match={m} canEdit={mine || admin} />
       )}
 
       {!compact && mine && m.status === 'scheduled' && m.date && new Date(m.date).getTime() > Date.now() - 3600000 && (
@@ -160,9 +161,10 @@ export function MatchCard({ match: m, compact }: { match: Match; compact?: boole
           {m.status === 'disputed' && <DisputeNote m={m} />}
         </div>
       )}
+      {admin && !compact && (m.status === 'scheduled' || m.status === 'to_schedule') && <Button full variant="secondary" className="mt-3" onClick={() => setSheet('date')}>Gérer le match · date et terrain</Button>}
       {!mine && m.status === 'disputed' && !compact && <DisputeNote m={m} />}
 
-      <Sheet open={sheet === 'date'} onClose={() => setSheet(null)} title="Proposer une date">
+      <Sheet open={sheet === 'date'} onClose={() => setSheet(null)} title={admin ? "Modifier le match" : "Proposer une date"}>
         <DateForm m={m} onDone={() => setSheet(null)} />
       </Sheet>
       <Sheet open={sheet === 'score'} onClose={() => setSheet(null)} title="Saisir le score">
@@ -207,6 +209,7 @@ function DisputeNote({ m }: { m: Match }) {
 function DateForm({ m, onDone }: { m: Match; onDone: () => void }) {
   const { state, dispatch } = useStore();
   const { toast } = useUi();
+  const admin = !!state.players.find(p => p.id === state.currentUserId)?.isAdmin;
   const [date, setDate] = useState(toLocalInput(m.proposal?.date ?? m.date));
   const [place, setPlace] = useState(m.place ?? m.proposal?.place ?? COURTS[0]);
   const t = new Date(date);
@@ -231,12 +234,12 @@ function DateForm({ m, onDone }: { m: Match; onDone: () => void }) {
         full
         disabled={!!err}
         onClick={() => {
-          dispatch({ type: 'PROPOSE_DATE', matchId: m.id, date: new Date(date).toISOString(), place });
-          toast('Proposition envoyée');
+          dispatch({ type: admin ? 'ADMIN_RESCHEDULE' : 'PROPOSE_DATE', matchId: m.id, date: new Date(date).toISOString(), place });
+          toast(admin ? 'Match modifié, joueurs prévenus' : 'Proposition envoyée');
           onDone();
         }}
       >
-        Envoyer la proposition
+        {admin ? 'Enregistrer la modification' : 'Envoyer la proposition'}
       </Button>
     </div>
   );
@@ -336,7 +339,7 @@ function CourtLine({ match: m, canEdit }: { match: Match; canEdit: boolean }) {
       <span className="min-w-0 flex-1">
         🎾 Terrain : <b>{reserved ? `réservé par ${fullName(by) + (by?.isAdmin ? ' (Admin)' : '')}` : 'non réservé'}</b>
       </span>
-      {canEdit && (!reserved || m.court!.reservedBy === me) && (
+      {canEdit && (!reserved || m.court!.reservedBy === me || player(me)?.isAdmin) && (
         <label className="flex shrink-0 items-center gap-1.5 text-xs font-semibold">
           <input
             type="checkbox"
