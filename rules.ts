@@ -4,7 +4,6 @@ import { fmtDayShort, tournamentStatus } from './tournament';
 import { computeRanking, type RankRow } from './rankingCalc';
 import { levelRank } from './levels';
 
-const OPEN_CHALLENGE = ['pending', 'accepted', 'scheduled'];
 const OPEN_MATCH = ['to_schedule', 'scheduled', 'result_pending', 'disputed'];
 
 export function activeCount(state: AppState, playerId: string) {
@@ -14,7 +13,7 @@ export function activeCount(state: AppState, playerId: string) {
 }
 
 /** null si le défi est possible, sinon la raison du blocage. */
-export function challengeBlocker(state: AppState, ranking: RankRow[], fromId: string, toId: string): string | null {
+export function challengeBlocker(state: AppState, ranking: RankRow[], fromId: string, toId: string, date?: string): string | null {
   if (fromId === toId) return 'C’est toi !';
   if (state.players.find((p) => p.id === fromId)?.isAdmin) return 'L’administrateur ne participe pas au tournoi';
   const t = tournamentStatus(state.settings);
@@ -25,28 +24,25 @@ export function challengeBlocker(state: AppState, ranking: RankRow[], fromId: st
   if (from && !inTournament(from, state.settings)) return `Ce tournoi est réservé : ${participantsLabel(state.settings, state.categories)}`;
   if (!isPlayable(to)) return 'Joueur indisponible';
   if (to && !inTournament(to, state.settings)) return 'Ce joueur ne participe pas à ce tournoi';
-  const open = state.challenges.find(
-    (c) => OPEN_CHALLENGE.includes(c.status) && ((c.fromId === fromId && c.toId === toId) || (c.fromId === toId && c.toId === fromId)),
-  );
-  if (open) return 'Défi déjà en cours avec ce joueur';
-  const { maxActive, maxRankGap, rematchDelayDays } = state.settings;
-  if (activeCount(state, fromId) >= maxActive) return `Tu as déjà ${maxActive} défis/matchs en cours`;
-  if (activeCount(state, toId) >= maxActive) return 'Ce joueur a trop de défis en cours';
+  const { maxRankGap } = state.settings;
+  if (date) {
+    const conflict = dailyPairConflict(state, fromId, toId, date);
+    if (conflict) return conflict;
+  }
   if (maxRankGap !== null) {
     const pf = ranking.find((r) => r.playerId === fromId)?.position ?? 0;
     const pt = ranking.find((r) => r.playerId === toId)?.position ?? 0;
     if (Math.abs(pf - pt) > maxRankGap) return `Écart de plus de ${maxRankGap} places`;
   }
-  if (rematchDelayDays > 0) {
-    const limit = Date.now() - rematchDelayDays * 86400000;
-    const recent = state.matches.find(
-      (m) =>
-        m.status === 'validated' &&
-        ((m.playerA === fromId && m.playerB === toId) || (m.playerA === toId && m.playerB === fromId)) &&
-        new Date(m.validatedAt ?? 0).getTime() > limit,
-    );
-    if (recent) return `Déjà joué il y a moins de ${rematchDelayDays} jours`;
-  }
+  return null;
+}
+
+export function dailyPairConflict(state: AppState, a: string, b: string, date: string, excludeChallenge?: string, excludeMatch?: string): string | null {
+  const day = (v: string) => new Date(v).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
+  const pair = (x: string, y: string) => (x === a && y === b) || (x === b && y === a);
+  const same = (v?: string) => !!v && day(v) === day(date);
+  if (state.challenges.some(c => c.id !== excludeChallenge && c.status === 'pending' && pair(c.fromId,c.toId) && same(c.proposedDate)) ||
+      state.matches.some(m => m.id !== excludeMatch && pair(m.playerA,m.playerB) && (same(m.date) || same(m.proposal?.date)))) return 'Un match est déjà prévu avec ce joueur ce jour-là';
   return null;
 }
 
@@ -55,6 +51,8 @@ export function scheduleConflict(state: AppState, match: Match, isoDate: string)
   const t = new Date(isoDate).getTime();
   if (Number.isNaN(t)) return 'Date invalide';
   if (t < Date.now() - 3600000) return 'La date est déjà passée';
+  const daily = dailyPairConflict(state, match.playerA, match.playerB, isoDate, match.challengeId, match.id);
+  if (daily) return daily;
   for (const pid of [match.playerA, match.playerB]) {
     const clash = state.matches.find(
       (m) =>
