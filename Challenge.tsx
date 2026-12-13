@@ -145,6 +145,7 @@ export function ChallengeComposer() {
   const [format, setFormat] = useState<MatchFormat>('timed');
   const [picks, setPicks] = useState<HandicapPick[]>([]);
   const [msg, setMsg] = useState('');
+  const [date, setDate] = useState('');
   const [draw, setDraw] = useState<string | null>(null);
   const [decision, setDecision] = useState(false);
 
@@ -153,6 +154,7 @@ export function ChallengeComposer() {
       setFormat('timed');
       setPicks([]);
       setMsg('');
+      setDate('');
       setDraw(null);
       setDecision(false);
     }
@@ -222,14 +224,15 @@ export function ChallengeComposer() {
         <p className="mt-2 text-xs text-court-200">En plus de {s.pointsWin} pts pour une victoire ou {s.pointsLoss} pt pour une défaite{s.closeLoss ? ` (${s.closeLossPoints ?? 2} pts si tu perds avec ${s.closeLossGap ?? 2} jeux d’écart ou moins)` : ''}.</p>
       </div>
 
+      <label className="mt-4 block font-semibold">Date et heure du match<input type="datetime-local" className={inputCls} value={date} onChange={e => setDate(e.target.value)} /></label>
       <input id="challenge-msg" className={cx(inputCls, 'mt-4')} placeholder="Petit message (facultatif)" maxLength={80} value={msg} onChange={(e) => setMsg(e.target.value)} />
       <Button
         full
         variant="ball"
         className="mt-3"
-        disabled={!!reason || (allowed.length > 0 && s.maxHandicaps > 0 && !decision)}
+        disabled={!date || new Date(date).getTime() <= Date.now() || !!reason || (allowed.length > 0 && s.maxHandicaps > 0 && !decision)}
         onClick={() => {
-          dispatch({ type: 'SEND_CHALLENGE', to: opp.id, format, handicaps, message: msg.trim() || undefined });
+          dispatch({ type: 'SEND_CHALLENGE', to: opp.id, format, handicaps, message: msg.trim() || undefined, proposedDate: new Date(date).toISOString() });
           toast(`Défi envoyé à ${opp.firstName} !`);
           openCompose(null);
         }}
@@ -246,6 +249,7 @@ export function ChallengeCard({ c }: { c: Challenge }) {
   const { toast, go, openPlayer } = useUi();
   const me = state.currentUserId;
   const received = c.toId === me;
+  const [counter, setCounter] = useState('');
   const oppId = received ? c.fromId : c.toId;
   const opp = player(oppId);
   const group = opp ? groupOf(opp) : '';
@@ -265,13 +269,15 @@ export function ChallengeCard({ c }: { c: Challenge }) {
         <Badge tone={tone}>{label}</Badge>
       </div>
       <MatchMeta format={c.format} handicaps={c.handicaps} className="mt-3" />
+      {c.proposedDate && <p className="mt-2 font-semibold">📅 {new Date(c.proposedDate).toLocaleString('fr-FR')}</p>}
       {c.message && <p className="mt-2 rounded-xl bg-mist px-3 py-2 text-sm italic text-ink-soft">« {c.message} »</p>}
       {c.status === 'pending' && received && (
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <Button onClick={() => { dispatch({ type: 'ANSWER_CHALLENGE', id: c.id, accept: true }); toast('Défi accepté ! Proposez une date.'); }}>Accepter</Button>
+          <Button onClick={() => { dispatch({ type: 'ANSWER_CHALLENGE', id: c.id, accept: true }); toast('Défi accepté ! Consulte ton agenda.'); }}>Accepter</Button>
           <Button variant="danger" onClick={() => { dispatch({ type: 'ANSWER_CHALLENGE', id: c.id, accept: false }); toast('Défi refusé', 'info'); }}>Refuser</Button>
         </div>
       )}
+      {c.status === 'pending' && received && <div className="mt-3"><label className="block text-sm font-semibold">Modifier le créneau<input type="datetime-local" className={inputCls} value={counter} onChange={e => setCounter(e.target.value)} /></label><Button full disabled={!counter || new Date(counter).getTime() <= Date.now()} onClick={() => { dispatch({ type: 'ANSWER_CHALLENGE', id: c.id, accept: true, counterDate: new Date(counter).toISOString() }); toast('Nouveau créneau proposé'); }}>Proposer cette date</Button></div>}
       {c.status === 'pending' && !received && (
         <>
           <Button variant="ghost" full className="mt-2 text-sm" onClick={() => { dispatch({ type: 'CANCEL_CHALLENGE', id: c.id }); toast('Défi annulé', 'info'); }}>
