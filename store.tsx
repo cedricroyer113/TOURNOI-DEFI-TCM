@@ -10,8 +10,8 @@ import type { AppState, HandicapPick, RankSnapshotRow, Match, MatchFormat, Notif
 const PUSH_KEY = 'tcm-push';
 
 export type Action =
-  | { type: 'SEND_CHALLENGE'; to: string; format: MatchFormat; handicaps: HandicapPick[]; message?: string }
-  | { type: 'ANSWER_CHALLENGE'; id: string; accept: boolean; actor?: string }
+  | { type: 'SEND_CHALLENGE'; to: string; format: MatchFormat; handicaps: HandicapPick[]; message?: string; proposedDate?: string }
+  | { type: 'ANSWER_CHALLENGE'; id: string; accept: boolean; actor?: string; counterDate?: string }
   | { type: 'CANCEL_CHALLENGE'; id: string }
   | { type: 'PROPOSE_DATE'; matchId: string; date: string; place: string; actor?: string }
   | { type: 'ACCEPT_PROPOSAL'; matchId: string; actor?: string }
@@ -111,7 +111,7 @@ function reducer(s: AppState, a: Action): AppState {
   switch (a.type) {
     case 'SEND_CHALLENGE': {
       // Les défis de jeu et de score sont toujours relevés par le plus fort des deux joueurs.
-      const c = { id: uid('c'), fromId: me, toId: a.to, createdAt: now(), status: 'pending' as const, format: a.format, handicaps: assignHandicaps(s, me, a.to, a.handicaps), message: a.message };
+      const c = { id: uid('c'), fromId: me, toId: a.to, createdAt: now(), status: 'pending' as const, format: a.format, handicaps: assignHandicaps(s, me, a.to, a.handicaps), message: a.message, proposedDate: a.proposedDate };
       return { ...s, challenges: [c, ...s.challenges], notifications: notify(s, a.to, 'challenge_received', 'Nouveau défi', `${nameOf(s, me)} te défie !`, 'challenges') };
     }
     case 'ANSWER_CHALLENGE': {
@@ -125,12 +125,12 @@ function reducer(s: AppState, a: Action): AppState {
           notifications: notify(s, c.fromId, 'challenge_answered', 'Défi refusé', `${nameOf(s, actor)} a refusé ton défi.`, 'challenges'),
         };
       }
-      const m: Match = { id: uid('m'), challengeId: c.id, playerA: c.fromId, playerB: c.toId, format: c.format, handicaps: c.handicaps, status: 'to_schedule' };
+      const m: Match = { id: uid('m'), challengeId: c.id, playerA: c.fromId, playerB: c.toId, format: c.format, handicaps: c.handicaps, status: c.proposedDate && !a.counterDate ? 'scheduled' : 'to_schedule', date: c.proposedDate && !a.counterDate ? c.proposedDate : undefined, place: 'TCM', proposal: a.counterDate ? { by: actor, date: a.counterDate, place: 'TCM' } : undefined };
       return {
         ...s,
         matches: [...s.matches, m],
-        challenges: s.challenges.map((x) => (x.id === a.id ? { ...x, status: 'accepted', matchId: m.id } : x)),
-        notifications: notify(s, c.fromId, 'challenge_answered', 'Défi accepté 🎾', `${nameOf(s, actor)} a accepté ton défi. Proposez une date !`, 'matches'),
+        challenges: s.challenges.map((x) => (x.id === a.id ? { ...x, status: m.status === 'scheduled' ? 'scheduled' : 'accepted', matchId: m.id } : x)),
+        notifications: notify(s, c.fromId, 'challenge_answered', 'Défi accepté 🎾', `${nameOf(s, actor)} a répondu à ton défi. Consulte ton agenda !`, 'matches'),
       };
     }
     case 'CANCEL_CHALLENGE':
